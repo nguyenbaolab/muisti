@@ -69,4 +69,4 @@ docs/           Requirements, context and current status
 
 ## License
 
-MIT (coming soon)
+MIT, see [LICENSE](LICENSE).
