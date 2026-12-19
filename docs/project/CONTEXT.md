@@ -39,7 +39,7 @@ src/
     FocusLayout.tsx     # hiện mồ côi (không page import); `<main> max-w-xl` + ← Trang chủ / ThemeToggle — giữ file
     Tabs.tsx            # tablist ARIA + roving tabindex; TabPanel
     DeckHeader.tsx      # h1 + mô tả + meta Nghĩa/visibility/số từ/sharer + actions
-    VocabTable.tsx      # bảng từ; cột trạng thái optional; empty copy; caption sr-only
+    VocabTable.tsx      # bảng từ; cột trạng thái / deck / nhãn / người học optional; empty copy; caption sr-only
   lib/
     supabase.ts         # Supabase client (createClient, requireEnv guard)
     srs.ts              # classifyAttempt + computeNextReview (SM-2 rút gọn)
@@ -50,6 +50,11 @@ src/
     deckLabels.ts       # languageLabel / visibilityLabel / sharerNameFromEmail
     useTheme.ts         # override | system; chỉ ghi localStorage khi toggle (KI-012 Closed)
     generateExercise.ts # SPA → POST /api/generate-exercise (Bearer access_token); exclude_ids tùy chọn (tối đa 50); parse content; map lỗi Worker
+    studyLog.ts         # study log data layer (task 057): today, listDays, listEntries, listUsers, listOwnTodayPracticeLines
+    studyLogService.ts  # app-wide studyLog bound to supabase
+    studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice-today button, VocabTable mapping, all-users learner label
+    filePracticePreset.ts # location.state preset so /practice-file can start from today's own log without importing studyLog
+    helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log
   pages/
     LoginPage.tsx       # järvi; signInWithPassword; lỗi Việt hóa; ngoài AppLayout
     HomePage.tsx        # `/` — Việc hôm nay (todo deck sở hữu) + lưới 6 số; empty tạo deck; không nút Ôn tập
@@ -61,7 +66,8 @@ src/
     DeckPreviewPage.tsx # /decks/:id/preview järvi; đọc-only + Clone; dòng clone không copy tiến độ nếu !owned
     DeckDetailPage.tsx  # /decks/:id järvi; owner: ôn + Luyện tập + Ôn thêm + Sửa + «Học lại từ đầu» khi isGraduated; Tabs Từ vựng/Tổng kết; VocabTable
     ReviewPage.tsx      # ôn SRS + extraMode; AppLayout + max-w-xl; MCQ hai chiều (askMode+mcqDirection); HUD; queue debt/reinsert qua lib/session; wrongCount đóng băng sau persist 1 lần; done + Ôn tiếp khi còn due
-    FilePracticePage.tsx # `/practice-file` — luyện file tạm; AppLayout + max-w-xl; parseDeckFile + session.ts; MCQ hai chiều + HUD; không Supabase/SRS
+    FilePracticePage.tsx # `/practice-file` — luyện file tạm; AppLayout + max-w-xl; parseDeckFile + session.ts; MCQ hai chiều + HUD; không Supabase/SRS; nhận preset từ nhật ký hôm nay qua location.state
+    StudyLogPage.tsx    # `/log` — nhật ký học: lọc người, chọn ngày, số từ + VocabTable (deck + new/review); nút Luyện từ hôm nay chỉ của mình hôm nay
   types/
     database.ts         # Deck, VocabItem, UserVocabProgress, ReviewQueueItem, Profile (+is_admin/quota), GeneratedExercise (content typed), ExerciseQuotaUsage, FillBlankContent/McqContent
 public/                 # Vite copy nguyên vào dist/
@@ -108,8 +114,9 @@ schema.sql v0.4.0 (2026-09-28): profiles (+ is_admin, is_super_admin, daily_exer
 - `/review/:deckId` — `ReviewPage` chỉ owner: check `owner_id` rồi enroll Active Pool rồi ôn due; trong `AppLayout`; non-owner bị chặn (nhắn sang preview)
 - `/review/:deckId/extra` — cùng `ReviewPage`, `extraMode` (`useMatch`); owner check + scope deck như `/review/:deckId`; **không** enroll; fetch từ đang học chưa đến hạn; **không** ghi progress; trong `AppLayout`
 - `/practice/:deckId` — `PracticePage` Level 2; trong `AppLayout` (form `max-w-xl`); chỉ owner; lọc `interval_days >= 3`, ưu tiên tổng `times_shown` thấp, cap `PRACTICE_SESSION_LIMIT` (20); nợ 3/2/1 + loại câu qua `practiceSession.ts`; gọi Worker; **không** ghi SRS
-- `/practice-file` — `FilePracticePage`; trong `AppLayout` (form `max-w-xl`); upload file + session `lib/session` + `parseDeckFile`; **không** Supabase/SRS; vào từ Decks (nút success)
-- Layout session: `AppLayout` bọc `/`, `/decks*`, `/admin` (qua `AdminRoute`), `/review`, `/review/:deckId`, `/review/:deckId/extra`, `/practice/:deckId`, `/practice-file`. Header: Muisti → `/`, Decks, Ôn tập → `/review`, link **Admin** → `/admin` chỉ khi `profiles.is_admin` (fetch 1 lần lúc mount AppLayout), `ThemeToggle`, Đăng xuất. Không hiện email.
+- `/practice-file` — `FilePracticePage`; trong `AppLayout` (form `max-w-xl`); upload file + session `lib/session` + `parseDeckFile`; **không** Supabase/SRS; vào từ Decks (nút success). Từ `/log` có thể nạp sẵn từ hôm nay của chính user qua `location.state` (`filePracticePreset`); vẫn không ghi log.
+- `/log` — `StudyLogPage`; trong `AppLayout`; mặc định log của mình; lọc tất cả hoặc một user; chọn ngày (Helsinki); số từ + `VocabTable` (từ, nghĩa, deck, nhãn new/review); nút «Luyện từ hôm nay» chỉ khi xem log của mình, ngày hôm nay, và có từ.
+- Layout session: `AppLayout` bọc `/`, `/decks*`, `/admin` (qua `AdminRoute`), `/review`, `/review/:deckId`, `/review/:deckId/extra`, `/practice/:deckId`, `/practice-file`, `/log`. Header: Muisti → `/`, Decks, Ôn tập → `/review`, Nhật ký → `/log`, link **Admin** → `/admin` chỉ khi `profiles.is_admin` (fetch 1 lần lúc mount AppLayout), `ThemeToggle`, Đăng xuất. Không hiện email.
 - Session: `getSession` + `onAuthStateChange` trong `App.tsx`; lần đầu hiện `Loading...`
 - Chi tiết UI nghiệp vụ ở `REQUIREMENTS.md`.
 

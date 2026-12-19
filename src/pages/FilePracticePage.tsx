@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Button, buttonSecondaryClassName } from '../components/Button'
 import { FileField } from '../components/FileField'
 import { Input } from '../components/Input'
 import { ParseErrorList } from '../components/ParseErrorList'
 import { parseDeckFile, type ParseError, type ValidLine } from '../lib/deckParser'
+import { readFilePracticePreset } from '../lib/filePracticePreset'
 import {
   advanceSession,
   applyWrong,
@@ -85,16 +86,20 @@ function lineToSessionCard(line: ValidLine, index: number): SessionCard {
 }
 
 export function FilePracticePage() {
-  const [pageState, setPageState] = useState<PageState>('upload')
+  const location = useLocation()
+  const initialPreset = readFilePracticePreset(location.state)
+
+  const [pageState, setPageState] = useState<PageState>(initialPreset ? 'setup' : 'upload')
   const [fileName, setFileName] = useState<string | null>(null)
+  const [fromTodayLog, setFromTodayLog] = useState(Boolean(initialPreset))
   const [parseErrors, setParseErrors] = useState<ParseError[]>([])
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
-  const [validLines, setValidLines] = useState<ValidLine[]>([])
+  const [validLines, setValidLines] = useState<ValidLine[]>(initialPreset?.lines ?? [])
 
   const [typeEnabled, setTypeEnabled] = useState(true)
   const [mcqMeaningEnabled, setMcqMeaningEnabled] = useState(true)
   const [mcqWordEnabled, setMcqWordEnabled] = useState(true)
-  const [chosenCount, setChosenCount] = useState(0)
+  const [chosenCount, setChosenCount] = useState(initialPreset?.lines.length ?? 0)
 
   const [queue, setQueue] = useState<SessionCard[]>([])
   const [askMode, setAskMode] = useState<AskMode>('type')
@@ -192,6 +197,7 @@ export function FilePracticePage() {
       setUploadMessage(null)
       setValidLines(result.validLines)
       setChosenCount(result.validLines.length)
+      setFromTodayLog(false)
       setPageState('setup')
     }
     reader.onerror = () => {
@@ -313,6 +319,7 @@ export function FilePracticePage() {
     setFinnishPool([])
     setMeaningPool([])
     setFileName(null)
+    setFromTodayLog(false)
     setParseErrors([])
     setUploadMessage(null)
     setChosenCount(0)
@@ -448,8 +455,9 @@ export function FilePracticePage() {
       <div className="mx-auto w-full max-w-xl">
         <h1>Luyện file tự do</h1>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          {fileName ? `File: ${fileName}` : 'File đã tải'} — {validLines.length} từ hợp lệ. Không
-          ghi database.
+          {fromTodayLog
+            ? `Từ hôm nay — ${validLines.length} từ. Không ghi database.`
+            : `${fileName ? `File: ${fileName}` : 'File đã tải'} — ${validLines.length} từ hợp lệ. Không ghi database.`}
         </p>
 
         <div className="mt-8 max-w-xs">
@@ -547,8 +555,13 @@ export function FilePracticePage() {
             Bắt đầu luyện tập
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
-            Đổi file
+            {fromTodayLog ? 'Chọn file' : 'Đổi file'}
           </Button>
+          {fromTodayLog ? (
+            <Link to="/log" className={buttonSecondaryClassName}>
+              Về nhật ký
+            </Link>
+          ) : null}
         </div>
         {startDisabled ? (
           <div className={`mt-2 text-sm ${mutedTextClassName}`} role="status">
@@ -624,7 +637,7 @@ export function FilePracticePage() {
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Button type="button" variant="primary" onClick={backToSetup}>
-            Luyện lại file này
+            {fromTodayLog ? 'Luyện lại' : 'Luyện lại file này'}
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
             Luyện file khác

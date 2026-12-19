@@ -1,0 +1,260 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button } from '../components/Button'
+import { Input } from '../components/Input'
+import { Select } from '../components/Select'
+import { VocabTable } from '../components/VocabTable'
+import { studyLog } from '../lib/studyLogService'
+import {
+  canPracticeOwnToday,
+  defaultStudyLogFilter,
+  entriesAfterFilterOrDateChange,
+  entriesToVocabTableItems,
+  resolveStudyLogUserId,
+  studyLogDateOptions,
+  studyLogDaySummary,
+  studyLogUserLabel,
+  usersAfterLoadFailure,
+  type StudyLogFilter,
+} from '../lib/studyLogUi'
+import { todayPracticeLocationState } from '../lib/filePracticePreset'
+import { isIsoDate } from '../lib/helsinkiDate'
+import { supabase } from '../lib/supabase'
+import type { StudyLogDay, StudyLogEntry, StudyLogUser } from '../types/database'
+
+const mutedTextClassName =
+  'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
+
+export function StudyLogPage() {
+  const navigate = useNavigate()
+  const today = studyLog.today()
+
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [filter, setFilter] = useState<StudyLogFilter>(defaultStudyLogFilter)
+  const [selectedDate, setSelectedDate] = useState(today)
+  const [users, setUsers] = useState<StudyLogUser[]>([])
+  const [days, setDays] = useState<StudyLogDay[]>([])
+  const [entries, setEntries] = useState<StudyLogEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [practiceLoading, setPracticeLoading] = useState(false)
+  const [practiceError, setPracticeError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadUser() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (cancelled) return
+      if (!user) {
+        setError('Không có phiên đăng nhập.')
+        setLoading(false)
+        return
+      }
+      setCurrentUserId(user.id)
+    }
+
+    void loadUser()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!currentUserId) return
+    let cancelled = false
+    const userId = resolveStudyLogUserId(filter, currentUserId)
+
+    async function loadLog() {
+      setLoading(true)
+      setError(null)
+      setPracticeError(null)
+      setEntries(entriesAfterFilterOrDateChange())
+      try {
+        const [nextUsers, nextDays, nextEntries] = await Promise.all([
+          studyLog.listUsers(),
+          studyLog.listDays(userId),
+          studyLog.listEntries(selectedDate, userId),
+        ])
+        if (cancelled) return
+        setUsers(nextUsers)
+        setDays(nextDays)
+        setEntries(nextEntries)
+      } catch (err) {
+        if (cancelled) return
+        console.error('study log page: load failed', err)
+        setUsers((previous) => usersAfterLoadFailure(previous))
+        setDays([])
+        setEntries(entriesAfterFilterOrDateChange())
+        setError('Không tải được nhật ký học.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    void loadLog()
+    return () => {
+      cancelled = true
+    }
+  }, [currentUserId, filter, selectedDate])
+
+  const dateOptions = studyLogDateOptions(days, today)
+  const visibleDates = dateOptions.includes(selectedDate)
+    ? dateOptions
+    : [...dateOptions, selectedDate]
+  const summary = studyLogDaySummary(days, selectedDate)
+  const wordCount = entries.length > 0 ? entries.length : summary.word_count
+  const showPractice =
+    !loading &&
+    currentUserId !== null &&
+    canPracticeOwnToday({
+      selectedDate,
+      today,
+      filter,
+      currentUserId,
+      ownTodayWordCount: wordCount,
+    })
+
+  async function startTodayPractice() {
+    setPracticeLoading(true)
+    setPracticeError(null)
+    try {
+      const lines = await studyLog.listOwnTodayPracticeLines()
+      if (lines.length === 0) {
+        setPracticeError('Hôm nay chưa có từ nào để luyện.')
+        return
+      }
+      navigate('/practice-file', { state: todayPracticeLocationState(lines) })
+    } catch (err) {
+      console.error('study log page: today practice failed', err)
+      setPracticeError('Không mở được luyện từ hôm nay.')
+    } finally {
+      setPracticeLoading(false)
+    }
+  }
+
+  const otherUsers = users.filter((user) => user.user_id !== currentUserId)
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1>Nhật ký học</h1>
+          <p className={`mt-2 text-sm ${mutedTextClassName}`}>
+            Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do.
+          </p>
+        </div>
+        {showPractice ? (
+          <Button
+            type="button"
+            variant="success"
+            loading={practiceLoading}
+            onClick={() => void startTodayPractice()}
+          >
+            Luyện từ hôm nay
+          </Button>
+        ) : null}
+      </div>
+
+      {practiceError ? (
+        <p
+          role="alert"
+          className="mt-3 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]"
+        >
+          {practiceError}
+        </p>
+      ) : null}
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <Select
+          label="Người học"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        >
+          <option value="me">Của tôi</option>
+          <option value="all">Tất cả mọi người</option>
+          {otherUsers.map((user) => (
+            <option key={user.user_id} value={user.user_id}>
+              {studyLogUserLabel(user, currentUserId ?? '')}
+            </option>
+          ))}
+        </Select>
+        <Input
+          label="Ngày"
+          type="date"
+          max={today}
+          value={selectedDate}
+          onChange={(event) => {
+            const next = event.target.value
+            if (isIsoDate(next) && next <= today) setSelectedDate(next)
+          }}
+        />
+      </div>
+
+      {visibleDates.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {visibleDates.map((date) => {
+            const day = studyLogDaySummary(days, date)
+            const selected = date === selectedDate
+            return (
+              <button
+                key={date}
+                type="button"
+                onClick={() => setSelectedDate(date)}
+                className={
+                  selected
+                    ? 'rounded-base border border-[var(--color-accent)] px-3 py-1.5 text-sm text-[var(--color-text)] dark:border-[var(--color-accent-dark)] dark:text-[var(--color-text-dark)]'
+                    : 'rounded-base border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-muted)] dark:border-[var(--color-border-dark)] dark:text-[var(--color-text-muted-dark)]'
+                }
+              >
+                {date === today ? `Hôm nay · ${day.word_count} từ` : `${date} · ${day.word_count} từ`}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <p className={`mt-8 ${mutedTextClassName}`} role="status">
+          Đang tải...
+        </p>
+      ) : null}
+
+      {error ? (
+        <p
+          role="alert"
+          className="mt-8 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {!loading && !error ? (
+        <div className="mt-8">
+          <p className="text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+            {wordCount} từ
+            {summary.new_count > 0 || summary.review_count > 0
+              ? ` · ${summary.new_count} new · ${summary.review_count} review`
+              : ''}
+          </p>
+          <div className="mt-4">
+            <VocabTable
+              items={entriesToVocabTableItems(entries, {
+                showLearner: filter === 'all',
+                currentUserId: currentUserId ?? undefined,
+                users,
+              })}
+              showDeck
+              showLabel
+              showLearner={filter === 'all'}
+              caption={`Nhật ký học ngày ${selectedDate}`}
+              emptyMessage="Ngày này chưa có từ nào trong nhật ký."
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

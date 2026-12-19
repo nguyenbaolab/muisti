@@ -65,6 +65,9 @@ export function AppLayout() {
               <NavLink to="/review" className={navClass} title="Ôn các từ đến hạn trong mọi deck">
                 Ôn tập
               </NavLink>
+              <NavLink to="/log" className={navClass} title="Xem nhật ký học theo ngày">
+                Nhật ký
+              </NavLink>
               {showAdminLink ? (
                 <NavLink to="/admin" className={navClass} title="Quản lý quota và quyền admin">
                   Admin
