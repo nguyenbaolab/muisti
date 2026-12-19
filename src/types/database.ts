@@ -102,5 +102,6 @@ export interface StudyLogDay {
 /** A user that has at least one log entry (for the "pick a user" filter). */
 export interface StudyLogUser {
   user_id: string
-  email: string
+  /** Part of the email before "@"; the full email is never exposed. */
+  display_name: string
 }

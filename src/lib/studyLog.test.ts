@@ -19,9 +19,13 @@ type Call = { method: string; args: unknown[] }
 type Result = { data?: unknown; error?: { code?: string; message: string } | null }
 
 /** Fake Supabase client: records the query-builder chain and resolves with a canned result. */
-function fakeClient(opts: { result?: Result; user?: { id: string } | null } = {}) {
+function fakeClient(
+  opts: { result?: Result | ((calls: Call[]) => Result); user?: { id: string } | null } = {},
+) {
   const calls: Call[] = []
-  const result: Result = opts.result ?? { data: [], error: null }
+  const fallback: Result = { data: [], error: null }
+  const resultFor = () =>
+    typeof opts.result === 'function' ? opts.result(calls) : (opts.result ?? fallback)
 
   function builder(): unknown {
     const proxy: unknown = new Proxy(
@@ -29,7 +33,7 @@ function fakeClient(opts: { result?: Result; user?: { id: string } | null } = {}
       {
         get(_target, prop) {
           if (prop === 'then') {
-            return (resolve: (value: Result) => void) => resolve(result)
+            return (resolve: (value: Result) => void) => resolve(resultFor())
           }
           return (...args: unknown[]) => {
             calls.push({ method: String(prop), args })
@@ -206,8 +210,43 @@ describe('listEntries', () => {
         ['eq', 'user_id', UUID_B],
         ['order', 'created_at', { ascending: true }],
         ['order', 'id', { ascending: true }],
+        ['range', 0, 999],
       ],
     )
+  })
+
+  it('reads every page when a day has more rows than the server limit', async () => {
+    const rows = (n: number, start: number) =>
+      Array.from({ length: n }, (_, i) => entry({ id: `e${start + i}` }))
+    const { client, calls } = fakeClient({
+      result: (made) => {
+        const range = made.filter((c) => c.method === 'range').at(-1)?.args as number[]
+        // 2500 rows in total: pages of 1000, 1000, 500.
+        return { data: rows(Math.min(1000, 2500 - range[0]), range[0]) }
+      },
+    })
+    const entries = await createStudyLog(client).listEntries('2026-12-19', null)
+    assert.equal(entries.length, 2500)
+    assert.equal(entries[2499].id, 'e2499')
+    assert.deepEqual(
+      calls.filter((c) => c.method === 'range').map((c) => c.args),
+      [
+        [0, 999],
+        [1000, 1999],
+        [2000, 2999],
+      ],
+    )
+  })
+
+  it('stops after one request when the last page is shorter than a full page', async () => {
+    const { client, calls } = fakeClient({ result: { data: [entry({})] } })
+    await createStudyLog(client).listEntries('2026-12-19', null)
+    assert.equal(calls.filter((c) => c.method === 'range').length, 1)
+  })
+
+  it('throws StudyLogError when a page fails', async () => {
+    const { client } = fakeClient({ result: { error: { message: 'boom' } } })
+    await assert.rejects(createStudyLog(client).listEntries('2026-12-19', null), StudyLogError)
   })
 
   it('does not filter by user when showing everybody', async () => {
@@ -226,10 +265,18 @@ describe('listEntries', () => {
 
 describe('listUsers', () => {
   it('returns the RPC rows', async () => {
-    const rows = [{ user_id: ME, email: 'me@example.test' }]
+    const rows = [{ user_id: ME, display_name: 'me' }]
     const { client, calls } = fakeClient({ result: { data: rows } })
     assert.deepEqual(await createStudyLog(client).listUsers(), rows)
     assert.equal(calls[0].args[0], 'study_log_users')
+  })
+
+  it('never exposes an email even if the backend sent one', async () => {
+    const { client } = fakeClient({
+      result: { data: [{ user_id: ME, display_name: 'me', email: 'me@example.test' }] },
+    })
+    const users = await createStudyLog(client).listUsers()
+    assert.deepEqual(users, [{ user_id: ME, display_name: 'me' }])
   })
 })
 
