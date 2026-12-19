@@ -10,6 +10,8 @@ import {
   applyWrong,
   type SessionCard,
 } from '../lib/session'
+import { labelForReviewCount } from '../lib/studyLog'
+import { studyLog } from '../lib/studyLogService'
 import { supabase } from '../lib/supabase'
 import { computeNextReview, todayLocalIsoDate } from '../lib/srs'
 import type { ReviewQueueItem, VocabItem } from '../types/database'
@@ -510,6 +512,11 @@ export function ReviewPage() {
       console.error(updateError)
       return 'Không lưu được câu trả lời. Thử lại.'
     }
+
+    // Study log: one entry per card per day, labelled from review_count before this update
+    // (0 = first time = new). Fire and forget: a failed log write must never block studying.
+    // Extra mode returns above and is not logged; free file practice has no such path at all.
+    void studyLog.logCard(card.vocabItemId, labelForReviewCount(card.reviewCount))
     return null
   }
 

@@ -68,3 +68,40 @@ export interface ExerciseQuotaUsage {
   usage_date: string
   generations_used: number
 }
+
+export type StudyLogLabel = 'new' | 'review'
+
+/**
+ * One card learned/reviewed by one user on one Helsinki calendar day.
+ * finnish_word / translation / deck_name are snapshots taken by the database when the row
+ * was written. finnish_word, translation and id match VocabTableItem, so entries can be
+ * rendered with the existing VocabTable component.
+ */
+export interface StudyLogEntry {
+  id: string
+  user_id: string
+  vocab_item_id: string | null
+  deck_id: string | null
+  finnish_word: string
+  translation: string
+  deck_name: string
+  label: StudyLogLabel
+  /** YYYY-MM-DD, Europe/Helsinki */
+  log_date: string
+  created_at: string
+}
+
+/** One day that has log entries, with counts (words = rows). */
+export interface StudyLogDay {
+  date: string
+  word_count: number
+  new_count: number
+  review_count: number
+}
+
+/** A user that has at least one log entry (for the "pick a user" filter). */
+export interface StudyLogUser {
+  user_id: string
+  /** Part of the email before "@"; the full email is never exposed. */
+  display_name: string
+}
