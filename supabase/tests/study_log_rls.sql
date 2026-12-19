@@ -158,8 +158,12 @@ BEGIN
     RAISE EXCEPTION 'carol has no log; expected no days';
   END IF;
   -- Only users with logs are listed (carol is not), including users bob cannot otherwise see.
-  IF (SELECT array_agg(email ORDER BY email) FROM study_log_users()) <> ARRAY['alice@example.test', 'bob@example.test'] THEN
-    RAISE EXCEPTION 'study_log_users wrong: %', (SELECT array_agg(email) FROM study_log_users());
+  -- Only the part before "@" is returned, never the full email.
+  IF (SELECT array_agg(display_name ORDER BY display_name) FROM study_log_users()) <> ARRAY['alice', 'bob'] THEN
+    RAISE EXCEPTION 'study_log_users wrong: %', (SELECT array_agg(display_name) FROM study_log_users());
+  END IF;
+  IF 'email' = ANY (SELECT unnest(proargnames) FROM pg_proc WHERE proname = 'study_log_users') THEN
+    RAISE EXCEPTION 'study_log_users must not expose email';
   END IF;
 END $$;
 

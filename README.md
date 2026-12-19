@@ -44,10 +44,9 @@ The frontend needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. The Worker 
 | `npm run dev` | Start the Vite dev server |
 | `npm run build` | Type-check (`tsc -b`) and build for production |
 | `npm run lint` | Run oxlint |
-| `npm test` | Run the unit tests (`node:test` via `tsx`) |
 | `npm run preview` | Preview the production build |
 
-Checks: `npm test`, `npm run lint` and `npm run build`. Database changes live in `supabase/migrations/` (apply new files in order in the Supabase SQL Editor); `supabase/tests/` has SQL checks for RLS that run against a throwaway local Postgres, see the header of `study_log_rls.sql`.
+There is no automated test suite yet; `build` and `lint` are the available checks.
 
 ## Project structure
 

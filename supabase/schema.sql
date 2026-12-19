@@ -315,7 +315,7 @@ CREATE INDEX ON generated_exercises (vocab_item_id, exercise_type, times_shown);
 
 
 -- bảng study_log (migration 012 — study log "Nhật ký học"; same SQL as 20261219_012_study_log.sql)
-CREATE TABLE study_log (
+CREATE TABLE IF NOT EXISTS study_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
   -- Nullable only so history survives deleting the card / deck (ON DELETE SET NULL).
@@ -334,12 +334,12 @@ CREATE TABLE study_log (
   CONSTRAINT study_log_user_vocab_day_unique UNIQUE (user_id, vocab_item_id, log_date)
 );
 
-CREATE INDEX study_log_user_date_idx ON study_log (user_id, log_date DESC);
-CREATE INDEX study_log_date_idx ON study_log (log_date DESC);
+CREATE INDEX IF NOT EXISTS study_log_user_date_idx ON study_log (user_id, log_date DESC);
+CREATE INDEX IF NOT EXISTS study_log_date_idx ON study_log (log_date DESC);
 
 -- Fill server-controlled columns. SECURITY INVOKER on purpose: the caller's RLS applies to
 -- vocab_items / decks, so a user can only log cards they are allowed to see.
-CREATE FUNCTION public.study_log_before_insert()
+CREATE OR REPLACE FUNCTION public.study_log_before_insert()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
@@ -374,17 +374,20 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS study_log_before_insert ON study_log;
 CREATE TRIGGER study_log_before_insert
   BEFORE INSERT ON study_log
   FOR EACH ROW EXECUTE FUNCTION public.study_log_before_insert();
 
 ALTER TABLE study_log ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "study_log: select all authenticated" ON study_log;
 CREATE POLICY "study_log: select all authenticated"
   ON study_log FOR SELECT
   TO authenticated
   USING (true);
 
+DROP POLICY IF EXISTS "study_log: insert own rows" ON study_log;
 CREATE POLICY "study_log: insert own rows"
   ON study_log FOR INSERT
   TO authenticated
@@ -397,7 +400,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON study_log FROM authenticated;
 
 -- Days that have log entries, newest first. p_user_id NULL = everybody.
 -- SECURITY INVOKER: RLS applies (every authenticated user can read every row anyway).
-CREATE FUNCTION public.study_log_days(p_user_id uuid DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.study_log_days(p_user_id uuid DEFAULT NULL)
 RETURNS TABLE (
   log_date date,
   word_count bigint,
@@ -423,23 +426,25 @@ REVOKE ALL ON FUNCTION public.study_log_days(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.study_log_days(uuid) TO authenticated;
 
 -- Users that have at least one log entry (for the "pick a user" filter).
--- SECURITY DEFINER so the filter can show other users' email without widening the
--- profiles SELECT policy; it only ever exposes id + email of users who have a log.
-CREATE FUNCTION public.study_log_users()
+-- Returns id + a display name only (the part of the email before "@"), never the full
+-- email, matching how decks show the sharer. SECURITY DEFINER so the filter can list other
+-- users without widening the profiles SELECT policy; all names are schema-qualified and
+-- search_path is pinned.
+CREATE OR REPLACE FUNCTION public.study_log_users()
 RETURNS TABLE (
   user_id uuid,
-  email text
+  display_name text
 )
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
-  SELECT p.id, p.email
-  FROM profiles p
+  SELECT p.id, COALESCE(NULLIF(split_part(p.email, '@', 1), ''), 'user')
+  FROM public.profiles p
   WHERE auth.uid() IS NOT NULL
-    AND EXISTS (SELECT 1 FROM study_log l WHERE l.user_id = p.id)
-  ORDER BY p.email;
+    AND EXISTS (SELECT 1 FROM public.study_log l WHERE l.user_id = p.id)
+  ORDER BY 2, p.id;
 $$;
 
 REVOKE ALL ON FUNCTION public.study_log_users() FROM PUBLIC, anon;

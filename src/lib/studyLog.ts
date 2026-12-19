@@ -40,6 +40,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ENTRY_COLUMNS =
   'id, user_id, vocab_item_id, deck_id, finnish_word, translation, deck_name, label, log_date, created_at'
 
+/** PostgREST caps one response (Supabase default 1000 rows), so entries are read page by page. */
+const ENTRY_PAGE_SIZE = 1000
+
 /** Postgres unique_violation: the card is already in today's log, which is fine. */
 const UNIQUE_VIOLATION = '23505'
 
@@ -127,23 +130,36 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     }))
   }
 
-  /** Entries of one Helsinki day (YYYY-MM-DD), oldest first. userId null = everybody. */
+  /**
+   * Entries of one Helsinki day (YYYY-MM-DD), oldest first. userId null = everybody.
+   * Reads every page, so a busy day is never cut at the server row limit.
+   */
   async function listEntries(date: string, userId: StudyLogUserFilter): Promise<StudyLogEntry[]> {
     assertDate(date)
-    let query = client.from('study_log').select(ENTRY_COLUMNS).eq('log_date', date)
-    if (userId) query = query.eq('user_id', userId)
-    const { data, error } = await query
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true })
-    if (error) throw new StudyLogError('Could not load log entries', { cause: error })
-    return (data ?? []) as unknown as StudyLogEntry[]
+    const entries: StudyLogEntry[] = []
+    for (let from = 0; ; from += ENTRY_PAGE_SIZE) {
+      let query = client.from('study_log').select(ENTRY_COLUMNS).eq('log_date', date)
+      if (userId) query = query.eq('user_id', userId)
+      const { data, error } = await query
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + ENTRY_PAGE_SIZE - 1)
+      if (error) throw new StudyLogError('Could not load log entries', { cause: error })
+      const page = (data ?? []) as unknown as StudyLogEntry[]
+      entries.push(...page)
+      if (page.length < ENTRY_PAGE_SIZE) return entries
+    }
   }
 
   /** Users who have at least one log entry, for the user filter. */
   async function listUsers(): Promise<StudyLogUser[]> {
     const { data, error } = await client.rpc('study_log_users')
     if (error) throw new StudyLogError('Could not load log users', { cause: error })
-    return (data ?? []) as StudyLogUser[]
+    // Pick fields explicitly so nothing else the backend returns reaches the UI.
+    return ((data ?? []) as StudyLogUser[]).map((row) => ({
+      user_id: row.user_id,
+      display_name: row.display_name,
+    }))
   }
 
   /**
