@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log UI: daily word list and practice today's words
+**Date:** 2026-12-19
+**Status:** Done
+
+- Added `/log` (`StudyLogPage`): default own log, filter all users or one user, pick a Helsinki day, show word count and `VocabTable` with deck name plus `new`/`review`.
+- `VocabTable` gained optional deck and label columns. Display names use the email local part, matching the rest of the app.
+- "Luyện từ hôm nay" appears only for the signed-in user's Helsinki today with at least one word. It loads `listOwnTodayPracticeLines()` and opens `/practice-file` with those lines. File practice still does not write the log.
+- Tests: `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Parser bỏ qua dòng trống mọi vị trí; báo lỗi upload rõ
 **Ngày:** 2026-11-25
 **Trạng thái:** Done
