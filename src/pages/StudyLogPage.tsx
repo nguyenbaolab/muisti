@@ -8,11 +8,13 @@ import { studyLog } from '../lib/studyLogService'
 import {
   canPracticeOwnToday,
   defaultStudyLogFilter,
+  entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
   studyLogUserLabel,
+  usersAfterLoadFailure,
   type StudyLogFilter,
 } from '../lib/studyLogUi'
 import { todayPracticeLocationState } from '../lib/filePracticePreset'
@@ -69,6 +71,7 @@ export function StudyLogPage() {
       setLoading(true)
       setError(null)
       setPracticeError(null)
+      setEntries(entriesAfterFilterOrDateChange())
       try {
         const [nextUsers, nextDays, nextEntries] = await Promise.all([
           studyLog.listUsers(),
@@ -82,9 +85,9 @@ export function StudyLogPage() {
       } catch (err) {
         if (cancelled) return
         console.error('study log page: load failed', err)
-        setUsers([])
+        setUsers((previous) => usersAfterLoadFailure(previous))
         setDays([])
-        setEntries([])
+        setEntries(entriesAfterFilterOrDateChange())
         setError('Không tải được nhật ký học.')
       } finally {
         if (!cancelled) setLoading(false)
@@ -238,9 +241,14 @@ export function StudyLogPage() {
           </p>
           <div className="mt-4">
             <VocabTable
-              items={entriesToVocabTableItems(entries)}
+              items={entriesToVocabTableItems(entries, {
+                showLearner: filter === 'all',
+                currentUserId: currentUserId ?? undefined,
+                users,
+              })}
               showDeck
               showLabel
+              showLearner={filter === 'all'}
               caption={`Nhật ký học ngày ${selectedDate}`}
               emptyMessage="Ngày này chưa có từ nào trong nhật ký."
             />

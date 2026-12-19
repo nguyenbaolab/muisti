@@ -1,5 +1,4 @@
 import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
-import { sharerNameFromEmail } from './deckLabels'
 import { isIsoDate } from './helsinkiDate'
 
 export type StudyLogTableItem = {
@@ -8,6 +7,7 @@ export type StudyLogTableItem = {
   translation: string
   deck_name: string
   label: StudyLogLabel
+  learner_name?: string
 }
 
 /** Filter value: own log, everybody, or one user's id. */
@@ -76,19 +76,57 @@ export function studyLogLabelText(label: StudyLogLabel): string {
 }
 
 export function studyLogUserLabel(
-  user: Pick<StudyLogUser, 'user_id' | 'email'>,
+  user: Pick<StudyLogUser, 'user_id' | 'display_name'>,
   currentUserId: string,
 ): string {
-  if (user.user_id === currentUserId) return 'Tôi'
-  return sharerNameFromEmail(user.email)
+  if (user.user_id === currentUserId) return 'Me'
+  const name = user.display_name.trim()
+  return name || 'user'
 }
 
-export function entriesToVocabTableItems(entries: StudyLogEntry[]): StudyLogTableItem[] {
+/** Who studied a word in the all-users view. Never uses or shows a full email. */
+export function studyLogLearnerLabel(
+  userId: string,
+  currentUserId: string,
+  users: Pick<StudyLogUser, 'user_id' | 'display_name'>[],
+): string {
+  if (userId === currentUserId) return 'Me'
+  const match = users.find((user) => user.user_id === userId)
+  return match ? studyLogUserLabel(match, currentUserId) : 'user'
+}
+
+export function entriesToVocabTableItems(
+  entries: StudyLogEntry[],
+  options: {
+    showLearner?: boolean
+    currentUserId?: string
+    users?: Pick<StudyLogUser, 'user_id' | 'display_name'>[]
+  } = {},
+): StudyLogTableItem[] {
   return entries.map((entry) => ({
     id: entry.id,
     finnish_word: entry.finnish_word,
     translation: entry.translation,
     deck_name: entry.deck_name,
     label: entry.label,
+    ...(options.showLearner && options.currentUserId
+      ? {
+          learner_name: studyLogLearnerLabel(
+            entry.user_id,
+            options.currentUserId,
+            options.users ?? [],
+          ),
+        }
+      : {}),
   }))
+}
+
+/** Keep the previous user list when a reload fails so a selected user id still has a label. */
+export function usersAfterLoadFailure(previousUsers: StudyLogUser[]): StudyLogUser[] {
+  return previousUsers
+}
+
+/** Drop the visible rows as soon as the filter or date changes. */
+export function entriesAfterFilterOrDateChange(): StudyLogEntry[] {
+  return []
 }

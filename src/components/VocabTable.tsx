@@ -9,6 +9,7 @@ export type VocabTableItem = {
   status?: VocabStatus
   deck_name?: string
   label?: StudyLogLabel
+  learner_name?: string
 }
 
 type VocabTableProps = {
@@ -16,6 +17,7 @@ type VocabTableProps = {
   showStatus?: boolean
   showDeck?: boolean
   showLabel?: boolean
+  showLearner?: boolean
   caption: string
   emptyMessage?: string
 }
@@ -42,6 +44,7 @@ export function VocabTable({
   showStatus = false,
   showDeck = false,
   showLabel = false,
+  showLearner = false,
   caption,
   emptyMessage = 'Deck này chưa có từ vựng.',
 }: VocabTableProps) {
@@ -76,6 +79,14 @@ export function VocabTable({
               className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
             >
               Deck
+            </th>
+          ) : null}
+          {showLearner ? (
+            <th
+              scope="col"
+              className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
+            >
+              Người học
             </th>
           ) : null}
           {showStatus ? (
@@ -114,6 +125,11 @@ export function VocabTable({
                   {item.deck_name}
                 </span>
               ) : null}
+              {showLearner && item.learner_name ? (
+                <span className="mt-0.5 block text-xs text-[var(--color-text-muted)] sm:hidden dark:text-[var(--color-text-muted-dark)]">
+                  {item.learner_name}
+                </span>
+              ) : null}
               {showLabel && item.label ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${labelClassName(item.label)}`}>
                   {item.label}
@@ -126,6 +142,11 @@ export function VocabTable({
             {showDeck ? (
               <td className="hidden py-3 pr-3 break-words text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
                 {item.deck_name ?? ''}
+              </td>
+            ) : null}
+            {showLearner ? (
+              <td className="hidden py-3 pr-3 break-words text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
+                {item.learner_name ?? ''}
               </td>
             ) : null}
             {showStatus && item.status ? (

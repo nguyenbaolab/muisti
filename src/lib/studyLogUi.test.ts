@@ -5,13 +5,16 @@ import type { StudyLogDay, StudyLogEntry } from '../types/database.ts'
 import {
   canPracticeOwnToday,
   defaultStudyLogFilter,
+  entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
   isOwnStudyLogFilter,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
   studyLogLabelText,
+  studyLogLearnerLabel,
   studyLogUserLabel,
+  usersAfterLoadFailure,
 } from './studyLogUi.ts'
 import {
   FILE_PRACTICE_TODAY_SOURCE,
@@ -47,9 +50,11 @@ describe('study log user filter', () => {
     assert.equal(isOwnStudyLogFilter(OTHER, ME), false)
   })
 
-  it('shows Tôi for the current user and the email local part for others', () => {
-    assert.equal(studyLogUserLabel({ user_id: ME, email: 'me@example.test' }, ME), 'Tôi')
-    assert.equal(studyLogUserLabel({ user_id: OTHER, email: 'anna@example.test' }, ME), 'anna')
+  it('shows Me for the current user and display_name for others, never an email', () => {
+    assert.equal(studyLogUserLabel({ user_id: ME, display_name: 'me' }, ME), 'Me')
+    assert.equal(studyLogUserLabel({ user_id: OTHER, display_name: 'anna' }, ME), 'anna')
+    assert.equal(studyLogUserLabel({ user_id: OTHER, display_name: '  ' }, ME), 'user')
+    assert.doesNotMatch(studyLogUserLabel({ user_id: OTHER, display_name: 'anna' }, ME), /@/)
   })
 })
 
@@ -144,6 +149,63 @@ describe('log entries for VocabTable', () => {
     assert.equal(studyLogLabelText('new'), 'new')
     assert.equal(studyLogLabelText('review'), 'review')
   })
+
+  it('in the all-users view, names who studied each word so identical words stay distinct', () => {
+    const users = [
+      { user_id: ME, display_name: 'me' },
+      { user_id: OTHER, display_name: 'anna' },
+    ]
+    const entries: StudyLogEntry[] = [
+      {
+        id: 'e1',
+        user_id: ME,
+        vocab_item_id: OTHER,
+        deck_id: 'd1',
+        finnish_word: 'talo',
+        translation: 'house',
+        deck_name: 'Koti',
+        label: 'new',
+        log_date: TODAY,
+        created_at: '2026-12-19T10:00:00Z',
+      },
+      {
+        id: 'e2',
+        user_id: OTHER,
+        vocab_item_id: OTHER,
+        deck_id: 'd2',
+        finnish_word: 'talo',
+        translation: 'house',
+        deck_name: 'Koti',
+        label: 'new',
+        log_date: TODAY,
+        created_at: '2026-12-19T10:05:00Z',
+      },
+    ]
+    const items = entriesToVocabTableItems(entries, {
+      showLearner: true,
+      currentUserId: ME,
+      users,
+    })
+    assert.equal(items[0].learner_name, 'Me')
+    assert.equal(items[1].learner_name, 'anna')
+    assert.equal(studyLogLearnerLabel(ME, ME, users), 'Me')
+    assert.equal(studyLogLearnerLabel(OTHER, ME, users), 'anna')
+    assert.equal(
+      entriesToVocabTableItems(entries)[0].learner_name,
+      undefined,
+    )
+  })
+})
+
+describe('study log load recovery', () => {
+  it('keeps the previous user list when loading fails', () => {
+    const previous = [{ user_id: OTHER, display_name: 'anna' }]
+    assert.deepEqual(usersAfterLoadFailure(previous), previous)
+  })
+
+  it('clears shown entries when the filter or date changes', () => {
+    assert.deepEqual(entriesAfterFilterOrDateChange(), [])
+  })
 })
 
 describe('file practice preset from today log', () => {
@@ -182,6 +244,11 @@ describe('study log UI wiring', () => {
     assert.match(source, /studyLog\.listOwnTodayPracticeLines/)
     assert.doesNotMatch(source, /studyLog\.logCard/)
     assert.match(source, /VocabTable/)
+    assert.match(source, /studyLogUserLabel/)
+    assert.doesNotMatch(source, /email/)
+    assert.match(source, /usersAfterLoadFailure/)
+    assert.match(source, /entriesAfterFilterOrDateChange/)
+    assert.match(source, /showLearner=\{filter === 'all'\}/)
   })
 
   it('FilePracticePage can load a preset without importing the study log', () => {

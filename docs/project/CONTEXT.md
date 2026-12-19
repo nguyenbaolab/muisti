@@ -39,7 +39,7 @@ src/
     FocusLayout.tsx     # hiện mồ côi (không page import); `<main> max-w-xl` + ← Trang chủ / ThemeToggle — giữ file
     Tabs.tsx            # tablist ARIA + roving tabindex; TabPanel
     DeckHeader.tsx      # h1 + mô tả + meta Nghĩa/visibility/số từ/sharer + actions
-    VocabTable.tsx      # bảng từ; cột trạng thái / deck / nhãn optional; empty copy; caption sr-only
+    VocabTable.tsx      # bảng từ; cột trạng thái / deck / nhãn / người học optional; empty copy; caption sr-only
   lib/
     supabase.ts         # Supabase client (createClient, requireEnv guard)
     srs.ts              # classifyAttempt + computeNextReview (SM-2 rút gọn)
@@ -52,7 +52,7 @@ src/
     generateExercise.ts # SPA → POST /api/generate-exercise (Bearer access_token); exclude_ids tùy chọn (tối đa 50); parse content; map lỗi Worker
     studyLog.ts         # study log data layer (task 057): today, listDays, listEntries, listUsers, listOwnTodayPracticeLines
     studyLogService.ts  # app-wide studyLog bound to supabase
-    studyLogUi.ts       # UI helpers: user filter, date options, practice-today button, VocabTable mapping
+    studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice-today button, VocabTable mapping, all-users learner label
     filePracticePreset.ts # location.state preset so /practice-file can start from today's own log without importing studyLog
     helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log
   pages/

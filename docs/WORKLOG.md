@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log UI: display names, all-users learner column, safer reloads
+**Date:** 2026-12-19
+**Status:** Done
+
+- Merged `origin/muisti-study-log-data` (`d9ab363`). User filter now uses `display_name` and never shows a full email.
+- All-users view shows who studied each word (`Me` for the current user).
+- A failed reload keeps the previous user list. Entries are cleared as soon as the filter or date changes.
+
+---
+
 ## Study log UI: daily word list and practice today's words
 **Date:** 2026-12-19
 **Status:** Done
