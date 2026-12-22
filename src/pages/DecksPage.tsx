@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { buttonPrimaryClassName, buttonSuccessClassName } from '../components/Button'
 import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
 import { TabPanel, Tabs } from '../components/Tabs'
+import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import { languageLabel, sharerNameFromEmail, visibilityLabel } from '../lib/deckLabels'
 import { supabase } from '../lib/supabase'
 import type { Deck, Profile } from '../types/database'
@@ -196,10 +197,14 @@ export function DecksPage() {
               <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                 Deck công khai của người khác. Bấm vào để xem trước, rồi clone về để học.
               </p>
-            ) : null}
+            ) : (
+              <p className="break-words text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                {DECK_START_REVIEW_POOL_HINT}
+              </p>
+            )}
             {visibleDecks.length === 0 ? (
           <p
-            className={`text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]${activeTab === 'public' ? ' mt-2' : ''}`}
+            className="mt-2 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
           >
             {activeTab === 'mine' ? (
               <>
@@ -217,7 +222,7 @@ export function DecksPage() {
             )}
           </p>
             ) : (
-          <ul className={`list-none p-0${activeTab === 'public' ? ' mt-4' : ''}`}>
+          <ul className="mt-4 list-none p-0">
             {visibleDecks.map((deck) => {
               const owned = isOwned(deck, userId)
               const meta = owned

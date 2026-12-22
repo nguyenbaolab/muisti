@@ -4,6 +4,7 @@ import {
   ACTIVE_POOL_SIZE_DEFAULT,
   ACTIVE_POOL_SIZE_MAX,
   ACTIVE_POOL_SIZE_MIN,
+  DECK_START_REVIEW_POOL_HINT,
   activePoolSizeRangeMessage,
   isValidActivePoolSize,
   parseActivePoolSizeDraft,
@@ -42,6 +43,13 @@ describe('active pool size limits', () => {
     assert.equal(
       activePoolSizeRangeMessage(),
       `Nhập số nguyên từ ${ACTIVE_POOL_SIZE_MIN} đến ${ACTIVE_POOL_SIZE_MAX}.`,
+    )
+  })
+
+  it('keeps the start-review pool hint exact', () => {
+    assert.equal(
+      DECK_START_REVIEW_POOL_HINT,
+      'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới cho đủ số từ học cùng lúc của deck.',
     )
   })
 })
