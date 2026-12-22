@@ -5,14 +5,21 @@ import type { StudyLogDay, StudyLogEntry } from '../types/database.ts'
 import {
   canPracticeOwnToday,
   defaultStudyLogFilter,
+  defaultStudyLogTableFilters,
   entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
+  filterStudyLogEntries,
+  hasActiveStudyLogTableFilters,
   isOwnStudyLogFilter,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
+  studyLogDeckKey,
+  studyLogDeckOptions,
+  studyLogEntriesSummary,
   studyLogLabelText,
   studyLogLearnerLabel,
+  studyLogTableEmptyMessage,
   studyLogUserLabel,
   usersAfterLoadFailure,
 } from './studyLogUi.ts'
@@ -232,6 +239,157 @@ describe('file practice preset from today log', () => {
   })
 })
 
+function logEntry(
+  partial: Partial<StudyLogEntry> & Pick<StudyLogEntry, 'id' | 'finnish_word' | 'translation'>,
+): StudyLogEntry {
+  return {
+    user_id: ME,
+    vocab_item_id: OTHER,
+    deck_id: 'd1',
+    deck_name: 'Koti',
+    label: 'new',
+    log_date: TODAY,
+    created_at: '2026-12-19T10:00:00Z',
+    ...partial,
+  }
+}
+
+describe('study log table filters', () => {
+  const entries: StudyLogEntry[] = [
+    logEntry({
+      id: 'e1',
+      finnish_word: 'päivä',
+      translation: 'ngày',
+      deck_id: 'd1',
+      deck_name: 'Aika',
+      label: 'new',
+    }),
+    logEntry({
+      id: 'e2',
+      finnish_word: 'kissa',
+      translation: 'mèo',
+      deck_id: 'd1',
+      deck_name: 'Aika',
+      label: 'review',
+    }),
+    logEntry({
+      id: 'e3',
+      finnish_word: 'talo',
+      translation: 'nhà',
+      deck_id: 'd2',
+      deck_name: 'Koti',
+      label: 'new',
+    }),
+    logEntry({
+      id: 'e4',
+      finnish_word: 'yö',
+      translation: 'đêm',
+      deck_id: 'd2',
+      deck_name: 'Koti',
+      label: 'review',
+    }),
+  ]
+
+  it('lists unique decks from the current day rows', () => {
+    assert.deepEqual(studyLogDeckOptions(entries), [
+      { key: 'd1', name: 'Aika' },
+      { key: 'd2', name: 'Koti' },
+    ])
+    assert.equal(studyLogDeckKey({ deck_id: null, deck_name: 'Koti' }), 'name:Koti')
+  })
+
+  it('filters by deck and by new/review, and combines both', () => {
+    const byDeck = filterStudyLogEntries(entries, {
+      ...defaultStudyLogTableFilters(),
+      deckKey: 'd2',
+    })
+    assert.deepEqual(
+      byDeck.map((entry) => entry.id),
+      ['e3', 'e4'],
+    )
+
+    const byLabel = filterStudyLogEntries(entries, {
+      ...defaultStudyLogTableFilters(),
+      label: 'review',
+    })
+    assert.deepEqual(
+      byLabel.map((entry) => entry.id),
+      ['e2', 'e4'],
+    )
+
+    const combined = filterStudyLogEntries(entries, {
+      deckKey: 'd2',
+      label: 'new',
+      query: '',
+    })
+    assert.deepEqual(
+      combined.map((entry) => entry.id),
+      ['e3'],
+    )
+  })
+
+  it('searches word or meaning without requiring diacritics', () => {
+    assert.deepEqual(
+      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'paiva' }).map(
+        (entry) => entry.id,
+      ),
+      ['e1'],
+    )
+    assert.deepEqual(
+      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'nha' }).map(
+        (entry) => entry.id,
+      ),
+      ['e3'],
+    )
+    assert.deepEqual(
+      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'dem' }).map(
+        (entry) => entry.id,
+      ),
+      ['e4'],
+    )
+    assert.deepEqual(
+      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'yo' }).map(
+        (entry) => entry.id,
+      ),
+      ['e4'],
+    )
+  })
+
+  it('updates counts from the filtered rows and reports an empty filter result', () => {
+    const filtered = filterStudyLogEntries(entries, {
+      deckKey: 'd1',
+      label: 'new',
+      query: 'paiva',
+    })
+    assert.deepEqual(studyLogEntriesSummary(filtered), {
+      word_count: 1,
+      new_count: 1,
+      review_count: 0,
+    })
+    assert.equal(hasActiveStudyLogTableFilters(defaultStudyLogTableFilters()), false)
+    assert.equal(
+      hasActiveStudyLogTableFilters({ deckKey: null, label: null, query: '  talo' }),
+      true,
+    )
+    assert.equal(
+      studyLogTableEmptyMessage({
+        unfilteredCount: 4,
+        filteredCount: 0,
+        filtersActive: true,
+      }),
+      'Không có từ nào khớp với bộ lọc.',
+    )
+    assert.equal(
+      studyLogTableEmptyMessage({
+        unfilteredCount: 0,
+        filteredCount: 0,
+        filtersActive: false,
+      }),
+      'Ngày này chưa có từ nào trong nhật ký.',
+    )
+  })
+})
+
 describe('study log UI wiring', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -249,6 +407,18 @@ describe('study log UI wiring', () => {
     assert.match(source, /usersAfterLoadFailure/)
     assert.match(source, /entriesAfterFilterOrDateChange/)
     assert.match(source, /showLearner=\{filter === 'all'\}/)
+  })
+
+  it('StudyLogPage filters the table without changing today practice', () => {
+    const source = read('../pages/StudyLogPage.tsx')
+    assert.match(source, /filterStudyLogEntries/)
+    assert.match(source, /defaultStudyLogTableFilters/)
+    assert.match(source, /Bỏ lọc/)
+    assert.match(source, /Tìm từ hoặc nghĩa/)
+    assert.match(source, /ownTodayWordCount: unfilteredWordCount/)
+    assert.match(source, /setTableFilters\(defaultStudyLogTableFilters\(\)\)/)
+    assert.match(source, /changeLearner/)
+    assert.match(source, /changeDate/)
   })
 
   it('FilePracticePage can load a preset without importing the study log', () => {
