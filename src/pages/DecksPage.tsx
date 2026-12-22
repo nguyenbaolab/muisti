@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { buttonPrimaryClassName, buttonSuccessClassName } from '../components/Button'
+import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { languageLabel, sharerNameFromEmail, visibilityLabel } from '../lib/deckLabels'
 import { supabase } from '../lib/supabase'
@@ -226,7 +227,7 @@ export function DecksPage() {
               return (
                 <li
                   key={deck.id}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
+                  className="flex flex-col gap-3 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-4 sm:gap-y-2 dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
                 >
                   <Link
                     to={owned ? `/decks/${deck.id}` : `/decks/${deck.id}/preview`}
@@ -239,10 +240,25 @@ export function DecksPage() {
                       {meta}
                     </span>
                   </Link>
-                  <div className="flex shrink-0 flex-wrap items-center gap-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:shrink-0">
                     <span className="whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                       {vocabCount(deck)} từ
                     </span>
+                    {owned && userId ? (
+                      <OwnedDeckPoolSizeControl
+                        deckId={deck.id}
+                        deckName={deck.name}
+                        ownerId={userId}
+                        value={deck.active_pool_size}
+                        onSaved={(next) => {
+                          setDecks((prev) =>
+                            prev.map((row) =>
+                              row.id === deck.id ? { ...row, active_pool_size: next } : row,
+                            ),
+                          )
+                        }}
+                      />
+                    ) : null}
                     {owned ? (
                       <>
                         <Link
