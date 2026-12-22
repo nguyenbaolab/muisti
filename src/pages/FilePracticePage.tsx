@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button, buttonSecondaryClassName } from '../components/Button'
 import { FileField } from '../components/FileField'
 import { Input } from '../components/Input'
 import { ParseErrorList } from '../components/ParseErrorList'
 import { parseDeckFile, type ParseError, type ValidLine } from '../lib/deckParser'
+import { VOCAB_FILE_ACCEPT } from '../lib/vocabFile'
 import { readFilePracticePreset } from '../lib/filePracticePreset'
 import {
   advanceSession,
@@ -165,13 +166,10 @@ export function FilePracticePage() {
     setFeedback(null)
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+  function handleFile(file: File) {
     setUploadMessage(null)
     setParseErrors([])
     setFileName(null)
-
-    if (!file) return
 
     const reader = new FileReader()
     reader.onload = () => {
@@ -412,9 +410,9 @@ export function FilePracticePage() {
         <div className="mt-8 max-w-lg">
           <FileField
             label="File từ vựng (.txt, .csv)"
-            accept=".txt,.csv,text/plain,text/csv"
+            accept={VOCAB_FILE_ACCEPT}
             fileName={fileName}
-            onFileChange={handleFileChange}
+            onFile={handleFile}
             hint="Cùng định dạng với file tạo deck."
           />
         </div>
