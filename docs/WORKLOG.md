@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Deck page: edit a card in place
+**Date:** 2026-12-22
+**Status:** Done
+
+- Owner can edit a card's Finnish word and meaning on `/decks/:id` without leaving the page. Save / Cancel, Enter / Esc. Empty fields and upload-style duplicates are rejected.
+- The existing `vocab_items` row is updated in place, so `user_vocab_progress` stays attached to the same `vocab_item_id`. RLS already allows UPDATE only for the deck owner; a write that returns 0 rows is treated as an error and the typed draft is kept.
+- No schema or migration change. Preview and `/decks/:id/edit` stay read-only for cards.
+- Tests: `src/lib/vocabCardEdit.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Deck pool-size note: start review session copy
 **Date:** 2026-12-22
 **Status:** Done

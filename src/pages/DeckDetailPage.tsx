@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { Button, buttonPrimaryClassName, buttonSecondaryClassName } from '../components/Button'
 import { DeckHeader } from '../components/DeckHeader'
 import { TabPanel, Tabs } from '../components/Tabs'
+import { VocabCardRow } from '../components/VocabCardRow'
 import { backLinkBlockClassName } from '../components/linkClasses'
-import { VocabTable } from '../components/VocabTable'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
+import { updateVocabCard } from '../lib/vocabCardEdit'
 import type { Deck } from '../types/database'
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'error' | 'ready'
@@ -71,6 +72,9 @@ export function DeckDetailPage() {
   const [progressRows, setProgressRows] = useState<ProgressRow[]>([])
   const [activeTab, setActiveTab] = useState<ActiveTab>('words')
   const [resetting, setResetting] = useState(false)
+  const [editingWordId, setEditingWordId] = useState<string | null>(null)
+  const [savingWord, setSavingWord] = useState(false)
+  const [editError, setEditError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -195,6 +199,38 @@ export function DeckDetailPage() {
       ),
     )
     setResetting(false)
+  }
+
+  async function handleSaveCard(vocabItemId: string, finnishWord: string, translation: string) {
+    if (!id || savingWord) return
+
+    setSavingWord(true)
+    setEditError(null)
+
+    const result = await updateVocabCard(supabase, {
+      deckId: id,
+      vocabItemId,
+      finnishWord,
+      translation,
+      existing: words,
+    })
+
+    if (result.error || !result.fields) {
+      setEditError(result.error ?? 'Không lưu được thẻ. Thử lại sau.')
+      setSavingWord(false)
+      return
+    }
+
+    const saved = result.fields
+    setWords((prev) =>
+      prev.map((word) =>
+        word.id === vocabItemId
+          ? { ...word, finnish_word: saved.finnishWord, translation: saved.translation }
+          : word,
+      ),
+    )
+    setEditingWordId(null)
+    setSavingWord(false)
   }
 
   if (status === 'loading') {
@@ -367,11 +403,66 @@ export function DeckDetailPage() {
             <p className="mb-4 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
               Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: nhớ chắc, được ôn thưa. Nếu sai lại thì từ quay về học.
             </p>
-            <VocabTable
-              items={words}
-              showStatus
-              caption={`Danh sách từ vựng của deck ${deck.name}`}
-            />
+            {words.length === 0 ? (
+              <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                Deck này chưa có từ vựng.
+              </p>
+            ) : (
+              <table className="w-full border-collapse text-left">
+                <caption className="sr-only">{`Danh sách từ vựng của deck ${deck.name}`}</caption>
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
+                    <th
+                      scope="col"
+                      className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
+                    >
+                      Tiếng Phần Lan
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
+                    >
+                      Nghĩa
+                    </th>
+                    <th
+                      scope="col"
+                      className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
+                    >
+                      Trạng thái
+                    </th>
+                    <th scope="col" className="py-2 text-right text-xs font-normal">
+                      <span className="sr-only">Sửa thẻ</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {words.map((item) => (
+                    <VocabCardRow
+                      key={item.id}
+                      item={item}
+                      showStatus
+                      editing={editingWordId === item.id}
+                      saving={savingWord && editingWordId === item.id}
+                      saveError={editingWordId === item.id ? editError : null}
+                      editLocked={editingWordId !== null && editingWordId !== item.id}
+                      columnCount={4}
+                      onStartEdit={() => {
+                        setEditError(null)
+                        setEditingWordId(item.id)
+                      }}
+                      onCancel={() => {
+                        if (savingWord) return
+                        setEditError(null)
+                        setEditingWordId(null)
+                      }}
+                      onSave={(finnishWord, translation) => {
+                        void handleSaveCard(item.id, finnishWord, translation)
+                      }}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            )}
           </>
         ) : (
           <>

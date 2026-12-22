@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Button } from './Button'
+import { Input } from './Input'
+import type { VocabStatus } from './VocabTable'
+
+export type VocabCardRowItem = {
+  id: string
+  finnish_word: string
+  translation: string
+  status?: VocabStatus
+}
+
+type VocabCardRowProps = {
+  item: VocabCardRowItem
+  showStatus?: boolean
+  editing: boolean
+  saving: boolean
+  saveError: string | null
+  editLocked: boolean
+  columnCount: number
+  onStartEdit: () => void
+  onCancel: () => void
+  onSave: (finnishWord: string, translation: string) => void
+}
+
+function statusClassName(status: VocabStatus): string {
+  if (status === 'Đã thuộc') {
+    return 'text-[var(--color-success)] dark:text-[var(--color-success-dark)]'
+  }
+  if (status === 'Đang học') {
+    return 'text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]'
+  }
+  return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
+}
+
+export function VocabCardRow({
+  item,
+  showStatus = false,
+  editing,
+  saving,
+  saveError,
+  editLocked,
+  columnCount,
+  onStartEdit,
+  onCancel,
+  onSave,
+}: VocabCardRowProps) {
+  const [draftWord, setDraftWord] = useState(item.finnish_word)
+  const [draftMeaning, setDraftMeaning] = useState(item.translation)
+  const wordInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!editing) return
+    wordInputRef.current?.focus()
+  }, [editing, item.id])
+
+  function handleStartEdit() {
+    setDraftWord(item.finnish_word)
+    setDraftMeaning(item.translation)
+    onStartEdit()
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    onSave(draftWord, draftMeaning)
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== 'Escape' || saving) return
+    event.preventDefault()
+    onCancel()
+  }
+
+  if (editing) {
+    return (
+      <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
+        <td colSpan={columnCount} className="py-3">
+          <form className="space-y-3" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
+            <Input
+              ref={wordInputRef}
+              label="Tiếng Phần Lan"
+              value={draftWord}
+              onChange={(event) => setDraftWord(event.target.value)}
+              disabled={saving}
+              autoComplete="off"
+            />
+            <Input
+              label="Nghĩa"
+              value={draftMeaning}
+              onChange={(event) => setDraftMeaning(event.target.value)}
+              disabled={saving}
+              autoComplete="off"
+            />
+            {saveError ? (
+              <p role="alert" className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+                {saveError}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" loading={saving} disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu'}
+              </Button>
+              <Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>
+                Hủy
+              </Button>
+            </div>
+          </form>
+        </td>
+      </tr>
+    )
+  }
+
+  return (
+    <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
+      <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+        {item.finnish_word}
+        {showStatus && item.status ? (
+          <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
+            {item.status}
+          </span>
+        ) : null}
+      </td>
+      <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+        {item.translation}
+      </td>
+      {showStatus && item.status ? (
+        <td className={`hidden py-3 pr-3 text-sm sm:table-cell ${statusClassName(item.status)}`}>
+          {item.status}
+        </td>
+      ) : showStatus ? (
+        <td className="hidden py-3 pr-3 sm:table-cell" />
+      ) : null}
+      <td className="py-3 text-right">
+        <Button
+          type="button"
+          variant="secondary"
+          className="px-3 py-1.5"
+          disabled={editLocked}
+          aria-label={`Sửa thẻ ${item.finnish_word}`}
+          onClick={handleStartEdit}
+        >
+          Sửa
+        </Button>
+      </td>
+    </tr>
+  )
+}
