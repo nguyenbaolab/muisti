@@ -13,6 +13,8 @@ export type ExistingVocabCard = {
 }
 
 export const VOCAB_CARD_SAVE_FAILED = 'Không lưu được thẻ. Thử lại sau.'
+export const VOCAB_CARD_CACHE_RETIRE_FAILED =
+  'Đã lưu thẻ nhưng chưa làm mới được bài luyện. Thử lại sau.'
 
 /**
  * Far-future cooldown so Level 2 pool lookup skips exercises generated from
@@ -114,7 +116,8 @@ export async function updateVocabCard(
 
   if (cacheError) {
     console.error(cacheError)
-    return { error: VOCAB_CARD_SAVE_FAILED, fields: null }
+    // The card row is already updated. Return the saved fields so the UI can match the database.
+    return { error: VOCAB_CARD_CACHE_RETIRE_FAILED, fields: validated.fields }
   }
 
   return { error: null, fields: validated.fields }

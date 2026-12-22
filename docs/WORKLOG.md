@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Deck page: wrap Vietnamese meanings and keep UI in sync after a partial save
+**Date:** 2026-12-22
+**Status:** Done
+
+- Card text wraps with `overflow-wrap: anywhere` so Vietnamese syllables stay intact. The Edit column width is set on the header cell, and the edit row uses `colSpan=3` plus a desktop-only empty cell.
+- If the card write succeeds and retiring cached exercises fails, the page still shows the saved word and meaning, and reports that practice exercises were not refreshed.
+- Tests: `src/lib/vocabCardEdit.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Deck page: retire cached Level 2 exercises after a card edit
 **Date:** 2026-12-22
 **Status:** Done

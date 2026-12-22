@@ -5,6 +5,7 @@ import {
   STALE_EXERCISE_COOLDOWN_UNTIL,
   updateVocabCard,
   validateVocabCardEdit,
+  VOCAB_CARD_CACHE_RETIRE_FAILED,
   VOCAB_CARD_SAVE_FAILED,
   type VocabCardUpdateClient,
 } from './vocabCardEdit.ts'
@@ -190,7 +191,7 @@ describe('updateVocabCard', () => {
     )
   })
 
-  it('returns a save error when retiring cached exercises fails', async () => {
+  it('returns saved fields and a cache error when retiring exercises fails after the card write', async () => {
     const { client, calls } = fakeClient(
       { data: { id: 'card-1' }, error: null },
       { generated_exercises: { data: null, error: { message: 'permission denied' } } },
@@ -204,8 +205,8 @@ describe('updateVocabCard', () => {
       existing,
     })
 
-    assert.equal(result.error, VOCAB_CARD_SAVE_FAILED)
-    assert.equal(result.fields, null)
+    assert.equal(result.error, VOCAB_CARD_CACHE_RETIRE_FAILED)
+    assert.deepEqual(result.fields, { finnishWord: 'koti', translation: 'home' })
     assert.equal(
       calls.some((call) => call.args[0] === 'generated_exercises'),
       true,
@@ -259,6 +260,11 @@ describe('deck card edit wiring', () => {
     assert.match(rowSource, /Escape/)
     assert.match(rowSource, /isComposing/)
     assert.match(rowSource, /readOnly=\{saving\}/)
+    assert.match(rowSource, /wrap-anywhere/)
+    assert.doesNotMatch(rowSource, /break-all/)
+    assert.match(rowSource, /colSpan=\{3\}/)
+    assert.match(detailSource, /w-\[4\.5rem\]/)
+    assert.match(detailSource, /if \(result\.fields\)/)
     assert.doesNotMatch(previewSource, /updateVocabCard/)
     assert.doesNotMatch(previewSource, /VocabCardRow/)
     assert.doesNotMatch(editSource, /updateVocabCard/)

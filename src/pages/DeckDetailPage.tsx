@@ -215,20 +215,25 @@ export function DeckDetailPage() {
       existing: words,
     })
 
+    if (result.fields) {
+      const saved = result.fields
+      setWords((prev) =>
+        prev.map((word) =>
+          word.id === vocabItemId
+            ? { ...word, finnish_word: saved.finnishWord, translation: saved.translation }
+            : word,
+        ),
+      )
+    }
+
     if (result.error || !result.fields) {
-      setEditError(result.error ?? 'Không lưu được thẻ. Thử lại sau.')
+      const message = result.error ?? 'Không lưu được thẻ. Thử lại sau.'
+      setEditError(message)
+      if (result.fields) setActionError(message)
       setSavingWord(false)
       return
     }
 
-    const saved = result.fields
-    setWords((prev) =>
-      prev.map((word) =>
-        word.id === vocabItemId
-          ? { ...word, finnish_word: saved.finnishWord, translation: saved.translation }
-          : word,
-      ),
-    )
     setEditingWordId(null)
     setSavingWord(false)
   }
@@ -430,7 +435,7 @@ export function DeckDetailPage() {
                     >
                       Trạng thái
                     </th>
-                    <th scope="col" className="py-2 text-right text-xs font-normal">
+                    <th scope="col" className="w-[4.5rem] py-2 text-right text-xs font-normal">
                       <span className="sr-only">Sửa thẻ</span>
                     </th>
                   </tr>
@@ -445,7 +450,6 @@ export function DeckDetailPage() {
                       saving={savingWord && editingWordId === item.id}
                       saveError={editingWordId === item.id ? editError : null}
                       editLocked={editingWordId !== null && editingWordId !== item.id}
-                      columnCount={4}
                       onStartEdit={() => {
                         setEditError(null)
                         setEditingWordId(item.id)

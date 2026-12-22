@@ -17,7 +17,6 @@ type VocabCardRowProps = {
   saving: boolean
   saveError: string | null
   editLocked: boolean
-  columnCount: number
   onStartEdit: () => void
   onCancel: () => void
   onSave: (finnishWord: string, translation: string) => void
@@ -44,7 +43,6 @@ export function VocabCardRow({
   saving,
   saveError,
   editLocked,
-  columnCount,
   onStartEdit,
   onCancel,
   onSave,
@@ -98,7 +96,7 @@ export function VocabCardRow({
   if (editing) {
     return (
       <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
-        <td colSpan={columnCount} className="max-w-0 py-3">
+        <td colSpan={3} className="max-w-0 py-3">
           <form className="min-w-0 space-y-3" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
             <Input
               ref={wordInputRef}
@@ -130,13 +128,14 @@ export function VocabCardRow({
             </div>
           </form>
         </td>
+        <td className="hidden py-3 sm:table-cell" />
       </tr>
     )
   }
 
   return (
     <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
-      <td className="max-w-0 py-3 pr-3 break-all text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+      <td className="max-w-0 py-3 pr-3 wrap-anywhere text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
         {item.finnish_word}
         {showStatus && item.status ? (
           <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
@@ -144,7 +143,7 @@ export function VocabCardRow({
           </span>
         ) : null}
       </td>
-      <td className="max-w-0 py-3 pr-3 break-all text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+      <td className="max-w-0 py-3 pr-3 wrap-anywhere text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
         {item.translation}
       </td>
       {showStatus && item.status ? (
@@ -154,7 +153,7 @@ export function VocabCardRow({
       ) : showStatus ? (
         <td className="hidden py-3 pr-3 sm:table-cell" />
       ) : null}
-      <td className="w-16 py-3 text-right whitespace-nowrap">
+      <td className="py-3 text-right whitespace-nowrap">
         <Button
           ref={editButtonRef}
           type="button"
