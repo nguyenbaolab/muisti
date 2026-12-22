@@ -134,6 +134,13 @@ function supabaseHeaders(serviceRoleKey: string): HeadersInit {
 
 const MAX_EXCLUDE_IDS = 50
 
+/** Matches src/lib/vocabCardEdit.ts. Pool and fallback must skip these rows. */
+const STALE_EXERCISE_COOLDOWN_UNTIL = '9999-12-31'
+
+function isRetiredExercise(cooldownUntil: string | null): boolean {
+  return cooldownUntil === STALE_EXERCISE_COOLDOWN_UNTIL
+}
+
 function exerciseResponse(id: string, exerciseType: ExerciseType, content: ExerciseContent): Response {
   return json(
     {
@@ -197,7 +204,10 @@ async function findPoolExercise(
   return rows[0] ?? null
 }
 
-/** Lowest times_shown among exclude_ids for this word and type. Cooldown is not applied. */
+/**
+ * Lowest times_shown among exclude_ids for this word and type.
+ * Ordinary cooldown is ignored, but exercises retired after a card edit are not reused.
+ */
 async function findFallbackExercise(
   env: Env,
   vocabItemId: string,
@@ -209,11 +219,17 @@ async function findFallbackExercise(
   params.set('vocab_item_id', `eq.${vocabItemId}`)
   params.set('exercise_type', `eq.${exerciseType}`)
   params.set('id', `in.(${excludeIds.join(',')})`)
+  params.set(
+    'or',
+    `(cooldown_until.is.null,cooldown_until.neq.${STALE_EXERCISE_COOLDOWN_UNTIL})`,
+  )
   params.set('order', 'times_shown.asc')
   params.set('limit', '1')
 
   const rows = await queryExercises(env, params, 'fallback query failed')
-  return rows[0] ?? null
+  const row = rows[0] ?? null
+  if (!row || isRetiredExercise(row.cooldown_until)) return null
+  return row
 }
 
 async function bumpPoolExercise(
@@ -222,7 +238,12 @@ async function bumpPoolExercise(
   today: string,
 ): Promise<GeneratedRow> {
   const newTimesShown = row.times_shown + 1
-  const newCooldown = newTimesShown >= 5 ? addDaysIso(today, 10) : null
+  // Keep retired rows retired. A normal bump would clear cooldown_until and revive old content.
+  const newCooldown = isRetiredExercise(row.cooldown_until)
+    ? STALE_EXERCISE_COOLDOWN_UNTIL
+    : newTimesShown >= 5
+      ? addDaysIso(today, 10)
+      : null
 
   const res = await fetch(
     `${env.SUPABASE_URL}/rest/v1/generated_exercises?id=eq.${row.id}`,
