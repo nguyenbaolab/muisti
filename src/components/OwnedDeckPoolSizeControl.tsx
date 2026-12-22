@@ -6,6 +6,7 @@ import {
   parseActivePoolSizeDraft,
 } from '../lib/deckLimits'
 import { createLatestWinsSave } from '../lib/latestWinsSave'
+import { shouldSavePoolSizeOnChange } from '../lib/poolSizeEdit'
 import { supabase } from '../lib/supabase'
 import { updateDeckActivePoolSize } from '../lib/updateDeckActivePoolSize'
 
@@ -72,27 +73,34 @@ export function OwnedDeckPoolSizeControl({
     }
   }
 
+  function revertInvalidDraft() {
+    const reverted = getSaver().getLastSaved() ?? value
+    setDraft(String(reverted))
+    setError(activePoolSizeRangeMessage())
+  }
+
+  function commitDraft(nextDraft: string) {
+    const parsed = parseActivePoolSizeDraft(nextDraft)
+    if (parsed === null) {
+      revertInvalidDraft()
+      return
+    }
+    setDraft(String(parsed))
+    void persist(parsed)
+  }
+
   function handleChange(nextDraft: string) {
+    const previousDraft = draft
     setDraft(nextDraft)
     setError(null)
+    if (!shouldSavePoolSizeOnChange(previousDraft, nextDraft)) return
     const parsed = parseActivePoolSizeDraft(nextDraft)
     if (parsed === null) return
-    if (parsed === getSaver().getLastSaved()) return
     void persist(parsed)
   }
 
   function handleBlur() {
-    const parsed = parseActivePoolSizeDraft(draft)
-    if (parsed === null) {
-      const reverted = getSaver().getLastSaved() ?? value
-      setDraft(String(reverted))
-      setError(activePoolSizeRangeMessage())
-      return
-    }
-    if (parsed === getSaver().getLastSaved()) {
-      setDraft(String(parsed))
-      setError(null)
-    }
+    commitDraft(draft)
   }
 
   const inputId = `deck-pool-${deckId}`
