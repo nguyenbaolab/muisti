@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { DeckForm } from '../components/DeckForm'
@@ -7,6 +7,7 @@ import { backLinkBlockClassName } from '../components/linkClasses'
 import { ParseErrorList } from '../components/ParseErrorList'
 import { VocabTable } from '../components/VocabTable'
 import { parseDeckFile, type ParseError, type ValidLine } from '../lib/deckParser'
+import { VOCAB_FILE_ACCEPT } from '../lib/vocabFile'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
 
@@ -62,15 +63,12 @@ export function CreateDeckPage() {
     saving,
   })
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+  function handleFile(file: File) {
     setSaveError(null)
     setValidLines([])
     setErrors([])
     setParsed(false)
     setFileName(null)
-
-    if (!file) return
 
     const reader = new FileReader()
     reader.onload = () => {
@@ -171,11 +169,11 @@ export function CreateDeckPage() {
         <div className="mt-5 max-w-lg">
           <FileField
             label="File từ vựng (.txt, .csv)"
-            accept=".txt,.csv,text/plain,text/csv"
+            accept={VOCAB_FILE_ACCEPT}
             fileName={fileName}
             disabled={saving}
             hint="Mỗi dòng một từ, dạng: từ tiếng Phần Lan;nghĩa. Tối đa 500 dòng."
-            onFileChange={handleFileChange}
+            onFile={handleFile}
           />
         </div>
 
