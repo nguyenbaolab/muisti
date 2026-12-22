@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import { forwardRef, type ButtonHTMLAttributes } from 'react'
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'success'
 
@@ -24,19 +24,17 @@ export const buttonSecondaryClassName = `rounded-base px-4 py-2 text-sm font-med
 
 export const buttonSuccessClassName = `rounded-base px-4 py-2 text-sm font-medium transition-colors ${variantClasses.success}`
 
-export function Button({
-  variant = 'primary',
-  className = '',
-  loading = false,
-  disabled,
-  ...props
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = 'primary', className = '', loading = false, disabled, ...props },
+  ref,
+) {
   return (
     <button
       {...props}
+      ref={ref}
       disabled={Boolean(disabled) || loading}
       aria-busy={loading || undefined}
       className={`rounded-base px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${variantClasses[variant]} ${className}`}
     />
   )
-}
+})

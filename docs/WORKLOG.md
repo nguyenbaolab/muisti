@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Deck page: retire cached Level 2 exercises after a card edit
+**Date:** 2026-12-22
+**Status:** Done
+
+- After a successful card save, owner UPDATE sets `generated_exercises.cooldown_until` to `9999-12-31` for that `vocab_item_id`. Existing RLS already allows that UPDATE; no schema change.
+- Worker pool lookup already skips future cooldowns. Fallback now also skips retired rows, and bump keeps the retired cooldown so old prompts cannot come back.
+- Esc during IME composition no longer cancels the draft. Failed save keeps focus in the form. Long words wrap so the Edit button stays on a 375px screen.
+- Tests: `src/lib/vocabCardEdit.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Deck page: edit a card in place
 **Date:** 2026-12-22
 **Status:** Done

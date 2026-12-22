@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import {
+  STALE_EXERCISE_COOLDOWN_UNTIL,
   updateVocabCard,
   validateVocabCardEdit,
   VOCAB_CARD_SAVE_FAILED,
@@ -11,8 +12,12 @@ import {
 type Call = { method: string; args: unknown[] }
 type Result = { data?: unknown; error?: { message: string } | null }
 
-function fakeClient(result: Result): { client: VocabCardUpdateClient; calls: Call[] } {
+function fakeClient(
+  result: Result,
+  tableResults: Record<string, Result> = {},
+): { client: VocabCardUpdateClient; calls: Call[] } {
   const calls: Call[] = []
+  let currentTable = ''
 
   function builder(): unknown {
     const proxy: unknown = new Proxy(
@@ -20,7 +25,8 @@ function fakeClient(result: Result): { client: VocabCardUpdateClient; calls: Cal
       {
         get(_target, prop) {
           if (prop === 'then') {
-            return (resolve: (value: Result) => void) => resolve(result)
+            const tableResult = tableResults[currentTable] ?? result
+            return (resolve: (value: Result) => void) => resolve(tableResult)
           }
           return (...args: unknown[]) => {
             calls.push({ method: String(prop), args })
@@ -34,6 +40,7 @@ function fakeClient(result: Result): { client: VocabCardUpdateClient; calls: Cal
 
   const client = {
     from(table: string) {
+      currentTable = table
       calls.push({ method: 'from', args: [table] })
       return builder()
     },
@@ -145,15 +152,63 @@ describe('updateVocabCard', () => {
     assert.deepEqual(result.fields, { finnishWord: 'talo', translation: 'house' })
     assert.deepEqual(
       calls.map((call) => call.method),
-      ['from', 'update', 'eq', 'eq', 'select', 'maybeSingle'],
+      ['from', 'update', 'eq', 'eq', 'select', 'maybeSingle', 'from', 'update', 'eq'],
     )
     assert.deepEqual(calls[0]?.args, ['vocab_items'])
     assert.deepEqual(calls[1]?.args, [{ finnish_word: 'talo', translation: 'house' }])
     assert.deepEqual(calls[2]?.args, ['id', 'card-1'])
     assert.deepEqual(calls[3]?.args, ['deck_id', 'deck-1'])
+    assert.deepEqual(calls[6]?.args, ['generated_exercises'])
+    assert.deepEqual(calls[7]?.args, [{ cooldown_until: STALE_EXERCISE_COOLDOWN_UNTIL }])
+    assert.deepEqual(calls[8]?.args, ['vocab_item_id', 'card-1'])
     assert.equal(
       calls.some((call) => call.args[0] === 'user_vocab_progress'),
       false,
+    )
+  })
+
+  it('retires cached Level 2 exercises after a successful card update', async () => {
+    const { client, calls } = fakeClient({ data: { id: 'card-1' }, error: null })
+
+    const result = await updateVocabCard(client, {
+      deckId: 'deck-1',
+      vocabItemId: 'card-1',
+      finnishWord: 'koti',
+      translation: 'home',
+      existing,
+    })
+
+    assert.equal(result.error, null)
+    assert.equal(
+      calls.some(
+        (call) =>
+          call.method === 'update' &&
+          JSON.stringify(call.args[0]) ===
+            JSON.stringify({ cooldown_until: STALE_EXERCISE_COOLDOWN_UNTIL }),
+      ),
+      true,
+    )
+  })
+
+  it('returns a save error when retiring cached exercises fails', async () => {
+    const { client, calls } = fakeClient(
+      { data: { id: 'card-1' }, error: null },
+      { generated_exercises: { data: null, error: { message: 'permission denied' } } },
+    )
+
+    const result = await updateVocabCard(client, {
+      deckId: 'deck-1',
+      vocabItemId: 'card-1',
+      finnishWord: 'koti',
+      translation: 'home',
+      existing,
+    })
+
+    assert.equal(result.error, VOCAB_CARD_SAVE_FAILED)
+    assert.equal(result.fields, null)
+    assert.equal(
+      calls.some((call) => call.args[0] === 'generated_exercises'),
+      true,
     )
   })
 
@@ -202,9 +257,18 @@ describe('deck card edit wiring', () => {
     assert.match(rowSource, /Hủy/)
     assert.match(rowSource, /Lưu/)
     assert.match(rowSource, /Escape/)
+    assert.match(rowSource, /isComposing/)
+    assert.match(rowSource, /readOnly=\{saving\}/)
     assert.doesNotMatch(previewSource, /updateVocabCard/)
     assert.doesNotMatch(previewSource, /VocabCardRow/)
     assert.doesNotMatch(editSource, /updateVocabCard/)
     assert.doesNotMatch(editSource, /vocab_items/)
+  })
+
+  it('worker fallback skips exercises retired after a card edit', () => {
+    const workerSource = read('../../worker/index.ts')
+    assert.match(workerSource, /STALE_EXERCISE_COOLDOWN_UNTIL/)
+    assert.match(workerSource, /cooldown_until\.neq\.\$\{STALE_EXERCISE_COOLDOWN_UNTIL\}/)
+    assert.match(workerSource, /isRetiredExercise/)
   })
 })

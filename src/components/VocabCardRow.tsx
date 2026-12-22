@@ -33,6 +33,10 @@ function statusClassName(status: VocabStatus): string {
   return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 }
 
+function isComposingKey(event: KeyboardEvent<HTMLFormElement>): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229
+}
+
 export function VocabCardRow({
   item,
   showStatus = false,
@@ -48,11 +52,25 @@ export function VocabCardRow({
   const [draftWord, setDraftWord] = useState(item.finnish_word)
   const [draftMeaning, setDraftMeaning] = useState(item.translation)
   const wordInputRef = useRef<HTMLInputElement>(null)
+  const editButtonRef = useRef<HTMLButtonElement>(null)
+  const wasEditingRef = useRef(false)
 
   useEffect(() => {
-    if (!editing) return
-    wordInputRef.current?.focus()
+    if (editing) {
+      wordInputRef.current?.focus()
+      wasEditingRef.current = true
+      return
+    }
+    if (wasEditingRef.current) {
+      editButtonRef.current?.focus()
+      wasEditingRef.current = false
+    }
   }, [editing, item.id])
+
+  useEffect(() => {
+    if (!editing || saving || !saveError) return
+    wordInputRef.current?.focus()
+  }, [editing, saving, saveError])
 
   function handleStartEdit() {
     setDraftWord(item.finnish_word)
@@ -67,6 +85,11 @@ export function VocabCardRow({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (isComposingKey(event)) return
+    if (event.key === 'Enter' && saving) {
+      event.preventDefault()
+      return
+    }
     if (event.key !== 'Escape' || saving) return
     event.preventDefault()
     onCancel()
@@ -75,21 +98,21 @@ export function VocabCardRow({
   if (editing) {
     return (
       <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
-        <td colSpan={columnCount} className="py-3">
-          <form className="space-y-3" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
+        <td colSpan={columnCount} className="max-w-0 py-3">
+          <form className="min-w-0 space-y-3" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
             <Input
               ref={wordInputRef}
               label="Tiếng Phần Lan"
               value={draftWord}
               onChange={(event) => setDraftWord(event.target.value)}
-              disabled={saving}
+              readOnly={saving}
               autoComplete="off"
             />
             <Input
               label="Nghĩa"
               value={draftMeaning}
               onChange={(event) => setDraftMeaning(event.target.value)}
-              disabled={saving}
+              readOnly={saving}
               autoComplete="off"
             />
             {saveError ? (
@@ -113,7 +136,7 @@ export function VocabCardRow({
 
   return (
     <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
-      <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+      <td className="max-w-0 py-3 pr-3 break-all text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
         {item.finnish_word}
         {showStatus && item.status ? (
           <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
@@ -121,7 +144,7 @@ export function VocabCardRow({
           </span>
         ) : null}
       </td>
-      <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+      <td className="max-w-0 py-3 pr-3 break-all text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
         {item.translation}
       </td>
       {showStatus && item.status ? (
@@ -131,8 +154,9 @@ export function VocabCardRow({
       ) : showStatus ? (
         <td className="hidden py-3 pr-3 sm:table-cell" />
       ) : null}
-      <td className="py-3 text-right">
+      <td className="w-16 py-3 text-right whitespace-nowrap">
         <Button
+          ref={editButtonRef}
           type="button"
           variant="secondary"
           className="px-3 py-1.5"

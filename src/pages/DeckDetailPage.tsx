@@ -408,7 +408,7 @@ export function DeckDetailPage() {
                 Deck này chưa có từ vựng.
               </p>
             ) : (
-              <table className="w-full border-collapse text-left">
+              <table className="w-full table-fixed border-collapse text-left">
                 <caption className="sr-only">{`Danh sách từ vựng của deck ${deck.name}`}</caption>
                 <thead>
                   <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
