@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Deck pool-size note: start review session copy
+**Date:** 2026-12-22
+**Status:** Done
+
+- Added the exact start-review note next to "Số từ học cùng lúc" on create/edit (`DeckForm`) and once on the personal `/decks` tab.
+- Copy is shared from `DECK_START_REVIEW_POOL_HINT` in `src/lib/deckLimits.ts`. Review logic and the 20-word session cap are unchanged.
+- Test: `src/lib/deckLimits.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Study log UI: display names, all-users learner column, safer reloads
 **Date:** 2026-12-19
 **Status:** Done

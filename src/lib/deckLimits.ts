@@ -22,3 +22,7 @@ export function parseActivePoolSizeDraft(draft: string): number | null {
 export function activePoolSizeRangeMessage(): string {
   return `Nhập số nguyên từ ${ACTIVE_POOL_SIZE_MIN} đến ${ACTIVE_POOL_SIZE_MAX}.`
 }
+
+/** Shown next to the active-pool-size control. Keep this copy exact. */
+export const DECK_START_REVIEW_POOL_HINT =
+  'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới cho đủ số từ học cùng lúc của deck.'

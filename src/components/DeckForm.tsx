@@ -1,3 +1,4 @@
+import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import { visibilityLabel } from '../lib/deckLabels'
 import type { Deck } from '../types/database'
 import { Input } from './Input'
@@ -97,7 +98,10 @@ export function DeckForm({
           error={poolSizeValid ? undefined : 'Nhập số nguyên từ 10 đến 30.'}
           onChange={(event) => onActivePoolSizeChange(Number(event.target.value))}
         />
-        <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+        <p className="mt-2 break-words text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+          {DECK_START_REVIEW_POOL_HINT}
+        </p>
+        <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ nhớ lâu rời khỏi nhóm đang học.
         </p>
         {showEditPoolHint ? (
