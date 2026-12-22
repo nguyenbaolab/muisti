@@ -1,4 +1,5 @@
 import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
+import { foldedIncludes } from './foldSearch'
 import { isIsoDate } from './helsinkiDate'
 
 export type StudyLogTableItem = {
@@ -129,4 +130,85 @@ export function usersAfterLoadFailure(previousUsers: StudyLogUser[]): StudyLogUs
 /** Drop the visible rows as soon as the filter or date changes. */
 export function entriesAfterFilterOrDateChange(): StudyLogEntry[] {
   return []
+}
+
+/** Table filters on /log: deck, new/review label, and word/meaning search. */
+export type StudyLogTableFilters = {
+  deckKey: string | null
+  label: StudyLogLabel | null
+  query: string
+}
+
+export function defaultStudyLogTableFilters(): StudyLogTableFilters {
+  return { deckKey: null, label: null, query: '' }
+}
+
+/** Stable deck identity for filter buttons. Falls back to the snapshot name if deck_id is missing. */
+export function studyLogDeckKey(entry: Pick<StudyLogEntry, 'deck_id' | 'deck_name'>): string {
+  return entry.deck_id ?? `name:${entry.deck_name}`
+}
+
+export function studyLogDeckOptions(
+  entries: StudyLogEntry[],
+): { key: string; name: string }[] {
+  const seen = new Map<string, string>()
+  for (const entry of entries) {
+    const key = studyLogDeckKey(entry)
+    if (!seen.has(key)) seen.set(key, entry.deck_name)
+  }
+  return [...seen.entries()]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'fi'))
+}
+
+export function hasActiveStudyLogTableFilters(filters: StudyLogTableFilters): boolean {
+  return Boolean(filters.deckKey || filters.label || filters.query.trim())
+}
+
+/**
+ * Filter the already-loaded day/learner rows. Deck, label and search combine with AND.
+ * Search matches Finnish word or meaning after accent folding.
+ */
+export function filterStudyLogEntries(
+  entries: StudyLogEntry[],
+  filters: StudyLogTableFilters,
+): StudyLogEntry[] {
+  return entries.filter((entry) => {
+    if (filters.deckKey && studyLogDeckKey(entry) !== filters.deckKey) return false
+    if (filters.label && entry.label !== filters.label) return false
+    if (
+      filters.query.trim() &&
+      !foldedIncludes(entry.finnish_word, filters.query) &&
+      !foldedIncludes(entry.translation, filters.query)
+    ) {
+      return false
+    }
+    return true
+  })
+}
+
+export function studyLogEntriesSummary(entries: StudyLogEntry[]): {
+  word_count: number
+  new_count: number
+  review_count: number
+} {
+  let new_count = 0
+  let review_count = 0
+  for (const entry of entries) {
+    if (entry.label === 'new') new_count += 1
+    else review_count += 1
+  }
+  return { word_count: entries.length, new_count, review_count }
+}
+
+export function studyLogTableEmptyMessage(options: {
+  unfilteredCount: number
+  filteredCount: number
+  filtersActive: boolean
+}): string {
+  if (options.unfilteredCount === 0) return 'Ngày này chưa có từ nào trong nhật ký.'
+  if (options.filteredCount === 0 && options.filtersActive) {
+    return 'Không có từ nào khớp với bộ lọc.'
+  }
+  return 'Ngày này chưa có từ nào trong nhật ký.'
 }

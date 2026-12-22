@@ -8,22 +8,38 @@ import { studyLog } from '../lib/studyLogService'
 import {
   canPracticeOwnToday,
   defaultStudyLogFilter,
+  defaultStudyLogTableFilters,
   entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
+  filterStudyLogEntries,
+  hasActiveStudyLogTableFilters,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
+  studyLogDeckOptions,
+  studyLogEntriesSummary,
+  studyLogTableEmptyMessage,
   studyLogUserLabel,
   usersAfterLoadFailure,
   type StudyLogFilter,
+  type StudyLogTableFilters,
 } from '../lib/studyLogUi'
 import { todayPracticeLocationState } from '../lib/filePracticePreset'
 import { isIsoDate } from '../lib/helsinkiDate'
 import { supabase } from '../lib/supabase'
-import type { StudyLogDay, StudyLogEntry, StudyLogUser } from '../types/database'
+import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
 
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
+
+const filterChipClassName =
+  'rounded-base border px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:focus-visible:outline-[var(--color-accent-dark)]'
+
+function filterChipStateClassName(selected: boolean): string {
+  return selected
+    ? `${filterChipClassName} border-[var(--color-accent)] text-[var(--color-text)] dark:border-[var(--color-accent-dark)] dark:text-[var(--color-text-dark)]`
+    : `${filterChipClassName} border-[var(--color-border)] text-[var(--color-text-muted)] dark:border-[var(--color-border-dark)] dark:text-[var(--color-text-muted-dark)]`
+}
 
 export function StudyLogPage() {
   const navigate = useNavigate()
@@ -35,6 +51,7 @@ export function StudyLogPage() {
   const [users, setUsers] = useState<StudyLogUser[]>([])
   const [days, setDays] = useState<StudyLogDay[]>([])
   const [entries, setEntries] = useState<StudyLogEntry[]>([])
+  const [tableFilters, setTableFilters] = useState<StudyLogTableFilters>(defaultStudyLogTableFilters)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [practiceLoading, setPracticeLoading] = useState(false)
@@ -105,7 +122,20 @@ export function StudyLogPage() {
     ? dateOptions
     : [...dateOptions, selectedDate]
   const summary = studyLogDaySummary(days, selectedDate)
-  const wordCount = entries.length > 0 ? entries.length : summary.word_count
+  const unfilteredWordCount = entries.length > 0 ? entries.length : summary.word_count
+  const filtersActive = hasActiveStudyLogTableFilters(tableFilters)
+  const filteredEntries = filterStudyLogEntries(entries, tableFilters)
+  const filteredSummary = studyLogEntriesSummary(filteredEntries)
+  const displaySummary = filtersActive
+    ? filteredSummary
+    : {
+        word_count: unfilteredWordCount,
+        new_count: entries.length > 0 ? studyLogEntriesSummary(entries).new_count : summary.new_count,
+        review_count:
+          entries.length > 0 ? studyLogEntriesSummary(entries).review_count : summary.review_count,
+      }
+  const deckOptions = studyLogDeckOptions(entries)
+  const showTableFilters = !loading && !error && entries.length > 0
   const showPractice =
     !loading &&
     currentUserId !== null &&
@@ -114,7 +144,7 @@ export function StudyLogPage() {
       today,
       filter,
       currentUserId,
-      ownTodayWordCount: wordCount,
+      ownTodayWordCount: unfilteredWordCount,
     })
 
   async function startTodayPractice() {
@@ -133,6 +163,20 @@ export function StudyLogPage() {
     } finally {
       setPracticeLoading(false)
     }
+  }
+
+  function setLabelFilter(label: StudyLogLabel | null) {
+    setTableFilters((previous) => ({ ...previous, label }))
+  }
+
+  function changeLearner(next: StudyLogFilter) {
+    setFilter(next)
+    setTableFilters(defaultStudyLogTableFilters())
+  }
+
+  function changeDate(next: string) {
+    setSelectedDate(next)
+    setTableFilters(defaultStudyLogTableFilters())
   }
 
   const otherUsers = users.filter((user) => user.user_id !== currentUserId)
@@ -171,7 +215,7 @@ export function StudyLogPage() {
         <Select
           label="Người học"
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => changeLearner(event.target.value)}
         >
           <option value="me">Của tôi</option>
           <option value="all">Tất cả mọi người</option>
@@ -188,7 +232,7 @@ export function StudyLogPage() {
           value={selectedDate}
           onChange={(event) => {
             const next = event.target.value
-            if (isIsoDate(next) && next <= today) setSelectedDate(next)
+            if (isIsoDate(next) && next <= today) changeDate(next)
           }}
         />
       </div>
@@ -202,7 +246,7 @@ export function StudyLogPage() {
               <button
                 key={date}
                 type="button"
-                onClick={() => setSelectedDate(date)}
+                onClick={() => changeDate(date)}
                 className={
                   selected
                     ? 'rounded-base border border-[var(--color-accent)] px-3 py-1.5 text-sm text-[var(--color-text)] dark:border-[var(--color-accent-dark)] dark:text-[var(--color-text-dark)]'
@@ -233,15 +277,100 @@ export function StudyLogPage() {
 
       {!loading && !error ? (
         <div className="mt-8">
-          <p className="text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-            {wordCount} từ
-            {summary.new_count > 0 || summary.review_count > 0
-              ? ` · ${summary.new_count} new · ${summary.review_count} review`
+          {showTableFilters ? (
+            <div className="mb-6 grid gap-4">
+              <Input
+                label="Tìm từ hoặc nghĩa"
+                type="search"
+                value={tableFilters.query}
+                onChange={(event) =>
+                  setTableFilters((previous) => ({ ...previous, query: event.target.value }))
+                }
+                placeholder="ví dụ: paiva, nha"
+                autoComplete="off"
+              />
+
+              <fieldset>
+                <legend className={`mb-2 text-xs ${mutedTextClassName}`}>Deck</legend>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={tableFilters.deckKey === null}
+                    onClick={() => setTableFilters((previous) => ({ ...previous, deckKey: null }))}
+                    className={filterChipStateClassName(tableFilters.deckKey === null)}
+                  >
+                    Tất cả
+                  </button>
+                  {deckOptions.map((deck) => {
+                    const selected = tableFilters.deckKey === deck.key
+                    return (
+                      <button
+                        key={deck.key}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() =>
+                          setTableFilters((previous) => ({ ...previous, deckKey: deck.key }))
+                        }
+                        className={filterChipStateClassName(selected)}
+                      >
+                        {deck.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend className={`mb-2 text-xs ${mutedTextClassName}`}>Nhãn</legend>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { value: null, label: 'Tất cả' },
+                      { value: 'new', label: 'new' },
+                      { value: 'review', label: 'review' },
+                    ] as const
+                  ).map((option) => {
+                    const selected = tableFilters.label === option.value
+                    return (
+                      <button
+                        key={option.label}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setLabelFilter(option.value)}
+                        className={filterChipStateClassName(selected)}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </fieldset>
+
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!filtersActive}
+                  onClick={() => setTableFilters(defaultStudyLogTableFilters())}
+                >
+                  Bỏ lọc
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <p
+            className="text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]"
+            aria-live="polite"
+          >
+            {displaySummary.word_count} từ
+            {displaySummary.new_count > 0 || displaySummary.review_count > 0
+              ? ` · ${displaySummary.new_count} new · ${displaySummary.review_count} review`
               : ''}
           </p>
           <div className="mt-4">
             <VocabTable
-              items={entriesToVocabTableItems(entries, {
+              items={entriesToVocabTableItems(filteredEntries, {
                 showLearner: filter === 'all',
                 currentUserId: currentUserId ?? undefined,
                 users,
@@ -250,7 +379,11 @@ export function StudyLogPage() {
               showLabel
               showLearner={filter === 'all'}
               caption={`Nhật ký học ngày ${selectedDate}`}
-              emptyMessage="Ngày này chưa có từ nào trong nhật ký."
+              emptyMessage={studyLogTableEmptyMessage({
+                unfilteredCount: entries.length,
+                filteredCount: filteredEntries.length,
+                filtersActive,
+              })}
             />
           </div>
         </div>
