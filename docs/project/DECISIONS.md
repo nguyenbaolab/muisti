@@ -908,7 +908,7 @@ nội bộ/authoring, không phải nội dung học).
 **Quyết định:** Frontend là Vite + React + TypeScript, deploy static SPA lên Cloudflare Pages, gọi Supabase trực tiếp từ client qua `supabase-js`.
 
 **Lý do:**
-- Tái dùng kinh nghiệm React/TypeScript từ Chino's Store
+- Tái dùng kinh nghiệm React/TypeScript từ Varasto
 - Không cần SSR: app cá nhân sau login, không cần SEO
 - Static SPA trên Cloudflare Pages đủ cho quy mô này
 
