@@ -55,20 +55,56 @@ export function studyLogDaySummary(days: StudyLogDay[], date: string): StudyLogD
 }
 
 /**
- * "Luyện từ hôm nay" is only for the signed-in user's Helsinki today, and only when
- * that day has words. Older days and other people's lists never qualify.
+ * Practice is offered for any Helsinki day (today or earlier) that has the signed-in
+ * user's own words. The learner filter does not matter: "all" and other people still
+ * practice only the caller's words. A day with none of the caller's words has no button.
  */
-export function canPracticeOwnToday(options: {
+export function canPracticeOwnDay(options: {
   selectedDate: string
   today: string
-  filter: StudyLogFilter
-  currentUserId: string
-  ownTodayWordCount: number
+  ownWordCount: number
 }): boolean {
   return (
-    options.selectedDate === options.today &&
-    isOwnStudyLogFilter(options.filter, options.currentUserId) &&
-    options.ownTodayWordCount > 0
+    isIsoDate(options.selectedDate) &&
+    options.selectedDate <= options.today &&
+    options.ownWordCount > 0
+  )
+}
+
+/** Today keeps the original label; older days name the Helsinki date the page already shows. */
+export function studyLogPracticeButtonLabel(selectedDate: string, today: string): string {
+  return selectedDate === today ? 'Luyện từ hôm nay' : `Luyện từ ngày ${selectedDate}`
+}
+
+/**
+ * If the last render still showed "today" and Helsinki midnight has passed, practice
+ * the new live today. After a re-render the button names the old date, so practice that date.
+ */
+export function resolvePracticeDate(options: {
+  selectedDate: string
+  openedToday: string
+  liveToday: string
+}): string {
+  if (options.selectedDate === options.openedToday) return options.liveToday
+  return options.selectedDate
+}
+
+export function ownWordCountForDate(ownDays: StudyLogDay[], date: string): number {
+  return studyLogDaySummary(ownDays, date).word_count
+}
+
+/**
+ * A practice fetch started for one day must not open a session after the user picked
+ * another day, including while the log is still loading.
+ */
+export function isCurrentPracticeRequest(options: {
+  requestDate: string
+  selectedDate: string
+  requestId: number
+  currentRequestId: number
+}): boolean {
+  return (
+    options.requestId === options.currentRequestId && options.requestDate === options.selectedDate
   )
 }
 

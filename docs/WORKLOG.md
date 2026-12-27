@@ -4,6 +4,41 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log: fix practice tests, midnight dates, and jsdom engines
+**Date:** 2026-12-27
+**Status:** Done
+
+- `npm test` now runs tsx with `--tsconfig tsconfig.app.json`, so JSX uses the automatic runtime. The unused `jsx` option on the root `tsconfig.json` is gone.
+- After Helsinki midnight, practice follows the date written on the button. If the button still says "Luyện từ hôm nay", it follows the new day. A re-render, picking another day and coming back, or an empty new day still lets the old day be practiced. A click is not dropped if midnight passes while the words are loading.
+- jsdom is 28.1.0, whose engines include the repo Node range (`>=22.12.0`). `src/types/jsdom.d.ts` stays in the test tsconfig and is excluded from the app tsconfig.
+- Tests: `src/pages/studyLogPractice.ui.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
+## Study log: lock past-day practice with page tests
+**Date:** 2026-12-27
+**Status:** Done
+
+- Added jsdom page tests that render `/log` and `/practice-file` with a fake Supabase client. They catch the seven wiring bugs that source-only checks missed: own-word button visibility, cancelling an in-flight practice load, ignoring a stale request, sending the chosen date, the old-day button label, using the preset word list, and showing the empty-day message.
+- If `/log` stays open across Helsinki midnight, "Luyện từ hôm nay" now practices the new day. An empty new day shows the same empty message as before.
+- Older days now use the button label "Luyện từ ngày YYYY-MM-DD".
+- Removed unused helpers `todayPracticeLocationState`, `listOwnTodayEntries`, and `listOwnTodayPracticeLines`.
+- Tests: `src/pages/studyLogPractice.ui.test.ts`, `src/lib/studyLog.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
+## Study log: practice words from a past day
+**Date:** 2026-12-27
+**Status:** Done
+
+- `/log` now offers practice for any selected Helsinki day that has the signed-in user's own words. Today still uses "Luyện từ hôm nay"; an older day uses "Luyện từ ngày YYYY-MM-DD", matching the dates already shown on the page.
+- The button reuses the existing file-practice path: it loads `listOwnPracticeLines(date)` and opens `/practice-file` with those lines. Session type, word-count limit, and "do not write the log" stay the same.
+- Practice always uses the caller's own words, even when the page is showing everybody or another learner. A day with none of the caller's words has no button.
+- Changing the day drops an in-flight practice fetch. The practice screen keys the session on the preset date and word list, so going back and picking another day, or reloading, does not keep the previous day's cards.
+- Tests: `src/lib/studyLog.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Deck page: wrap Vietnamese meanings and keep UI in sync after a partial save
 **Date:** 2026-12-22
 **Status:** Done

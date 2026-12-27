@@ -285,7 +285,7 @@ describe('today words of the signed-in user', () => {
     const { client, calls } = fakeClient({ result: { data: [] } })
     // 22:30Z on Dec 31 is already Jan 1 in Helsinki.
     const log = createStudyLog(client, { now: () => new Date('2026-12-31T22:30:00Z') })
-    await log.listOwnTodayEntries()
+    await log.listOwnEntries(log.today())
     const eqs = calls.filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]])
     assert.deepEqual(eqs, [
       ['log_date', '2027-01-01'],
@@ -304,7 +304,7 @@ describe('today words of the signed-in user', () => {
 
   it('throws when nobody is signed in', async () => {
     const { client } = fakeClient({ user: null })
-    await assert.rejects(createStudyLog(client).listOwnTodayEntries(), StudyLogError)
+    await assert.rejects(createStudyLog(client).listOwnEntries('2026-12-19'), StudyLogError)
   })
 
   it('turns entries into practice lines, dropping duplicates', async () => {
@@ -317,11 +317,99 @@ describe('today words of the signed-in user', () => {
         ],
       },
     })
-    const lines = await createStudyLog(client).listOwnTodayPracticeLines()
+    const lines = await createStudyLog(client).listOwnPracticeLines('2026-12-19')
     assert.deepEqual(lines, [
       { lineNumber: 1, finnishWord: 'talo', translation: 'house' },
       { lineNumber: 2, finnishWord: 'kissa', translation: 'cat' },
     ])
+  })
+})
+
+describe('own words of a chosen Helsinki day', () => {
+  function dateAwareClient() {
+    return fakeClient({
+      result: (calls) => {
+        const date = calls.filter((c) => c.method === 'eq' && c.args[0] === 'log_date').at(-1)
+          ?.args[1]
+        if (date === '2026-12-18') {
+          return {
+            data: [
+              entry({
+                id: 'old',
+                finnish_word: 'kirja',
+                translation: 'book',
+                log_date: '2026-12-18',
+              }),
+            ],
+          }
+        }
+        if (date === '2026-12-31') {
+          return {
+            data: [
+              entry({
+                id: 'nye',
+                finnish_word: 'yö',
+                translation: 'night',
+                log_date: '2026-12-31',
+              }),
+            ],
+          }
+        }
+        return {
+          data: [entry({ id: 'today', finnish_word: 'talo', translation: 'house' })],
+        }
+      },
+    })
+  }
+
+  it('loads only the caller and only the requested day', async () => {
+    const { client, calls } = dateAwareClient()
+    const lines = await createStudyLog(client).listOwnPracticeLines('2026-12-18')
+    const eqs = calls.filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]])
+    assert.deepEqual(eqs, [
+      ['log_date', '2026-12-18'],
+      ['user_id', ME],
+    ])
+    assert.deepEqual(lines, [{ lineNumber: 1, finnishWord: 'kirja', translation: 'book' }])
+  })
+
+  it('changing the day loads that day\'s words, not the previous day', async () => {
+    const log = createStudyLog(dateAwareClient().client)
+    const first = await log.listOwnPracticeLines('2026-12-18')
+    const second = await log.listOwnPracticeLines('2026-12-19')
+    assert.deepEqual(first, [{ lineNumber: 1, finnishWord: 'kirja', translation: 'book' }])
+    assert.deepEqual(second, [{ lineNumber: 1, finnishWord: 'talo', translation: 'house' }])
+  })
+
+  it('keeps a late-night Helsinki day on that calendar date, not UTC today', async () => {
+    const { client, calls } = dateAwareClient()
+    // 22:30Z on Dec 31 is already Jan 1 in Helsinki, but the chosen day is still Dec 31.
+    const log = createStudyLog(client, { now: () => new Date('2026-12-31T22:30:00Z') })
+    assert.equal(log.today(), '2027-01-01')
+    const lines = await log.listOwnPracticeLines('2026-12-31')
+    const eqs = calls.filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]])
+    assert.deepEqual(eqs, [
+      ['log_date', '2026-12-31'],
+      ['user_id', ME],
+    ])
+    assert.deepEqual(lines, [{ lineNumber: 1, finnishWord: 'yö', translation: 'night' }])
+  })
+
+  it('today\'s helper still queries Helsinki today after midnight', async () => {
+    const { client, calls } = fakeClient({ result: { data: [] } })
+    const log = createStudyLog(client, { now: () => new Date('2026-12-31T22:30:00Z') })
+    await log.listOwnPracticeLines(log.today())
+    const eqs = calls.filter((c) => c.method === 'eq').map((c) => [c.args[0], c.args[1]])
+    assert.deepEqual(eqs, [
+      ['log_date', '2027-01-01'],
+      ['user_id', ME],
+    ])
+  })
+
+  it('rejects a malformed day before querying', async () => {
+    const { client, calls } = fakeClient()
+    await assert.rejects(createStudyLog(client).listOwnPracticeLines('18.12.2026'), StudyLogError)
+    assert.equal(calls.length, 0)
   })
 
   it('entriesToPracticeLines of nothing is empty', () => {
