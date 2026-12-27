@@ -72,6 +72,7 @@ src/
     StudyLogPage.tsx    # `/log` — nhật ký học: lọc người, chọn ngày, số từ + VocabTable (deck + new/review); nút luyện từ của mình cho ngày đang chọn (hôm nay hoặc ngày cũ)
   types/
     database.ts         # Deck, VocabItem, UserVocabProgress, ReviewQueueItem, Profile (+is_admin/quota), GeneratedExercise (content typed), ExerciseQuotaUsage, FillBlankContent/McqContent
+    jsdom.d.ts          # test-only JSDOM types; excluded from tsconfig.app.json
 public/                 # Vite copy nguyên vào dist/
   _headers              # nosniff / referrer / DENY / Permissions-Policy; /assets/* immutable
   favicon.svg
@@ -80,6 +81,7 @@ wrangler.jsonc          # main worker/index.ts; assets ./dist + binding ASSETS; 
 worker/
   index.ts              # POST /api/generate-exercise (Claude + pool + quota)
 tsconfig.worker.json    # include worker/; types @cloudflare/workers-types
+tsconfig.test.json      # page tests; include src/**/*.test.ts and src/types/jsdom.d.ts
 .node-version           # 22 — Cloudflare Builds đọc file này
 supabase/
   schema.sql              # full DDL — dùng setup project mới

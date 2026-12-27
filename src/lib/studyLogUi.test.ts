@@ -159,6 +159,14 @@ describe('practice log-day button', () => {
       }),
       '2026-12-18',
     )
+    assert.equal(
+      resolvePracticeDate({
+        selectedDate: '2026-12-27',
+        openedToday: '2026-12-28',
+        liveToday: '2026-12-28',
+      }),
+      '2026-12-27',
+    )
   })
 
   it('drops a practice fetch after the selected day changes, including while loading', () => {

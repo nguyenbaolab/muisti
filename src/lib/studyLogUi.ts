@@ -77,8 +77,8 @@ export function studyLogPracticeButtonLabel(selectedDate: string, today: string)
 }
 
 /**
- * If the page was opened on Helsinki today and midnight passed without a date change,
- * practice the new live today. A day the user picked stays that day.
+ * If the last render still showed "today" and Helsinki midnight has passed, practice
+ * the new live today. After a re-render the button names the old date, so practice that date.
  */
 export function resolvePracticeDate(options: {
   selectedDate: string

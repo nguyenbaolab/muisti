@@ -175,11 +175,27 @@ function practiceButton(): HTMLButtonElement | null {
 }
 
 function clickDateChip(date: string) {
-  const chip = [...document.querySelectorAll('button')].find((button) =>
-    (button.textContent ?? '').startsWith(date === TODAY ? 'Hôm nay' : date),
-  )
-  assert.ok(chip, `missing date chip ${date}`)
-  chip.click()
+  const chips = [...document.querySelectorAll('button')]
+  const byDate = chips.find((button) => (button.textContent ?? '').startsWith(date))
+  if (byDate) {
+    byDate.click()
+    return
+  }
+  const todayChip = chips.find((button) => (button.textContent ?? '').startsWith('Hôm nay'))
+  assert.ok(todayChip && date === TODAY, `missing date chip ${date}`)
+  todayChip.click()
+}
+
+async function rerenderLogAfterMidnight(
+  act: typeof import('react').act,
+) {
+  const search = document.querySelector('input[type="search"]') as HTMLInputElement | null
+  assert.ok(search, 'search box should be on the loaded log')
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+    setter?.call(search, 'ta')
+    search.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
 }
 
 describe('study log practice page wiring', () => {
@@ -371,5 +387,103 @@ describe('study log practice page wiring', () => {
       'new day empty message',
     )
     assert.equal(practiceState(), null)
+  })
+
+  it('after midnight and a re-render, the old-day button practices that date', async () => {
+    nowMs = RealDate.parse('2026-12-27T21:59:00Z')
+    await renderLog()
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ hôm nay', 'today button')
+    nowMs = RealDate.parse('2026-12-27T22:00:00Z')
+    await rerenderLogAfterMidnight(act)
+    await waitFor(
+      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      'old-day button after re-render',
+    )
+    await act(async () => {
+      practiceButton()?.click()
+    })
+    await waitFor(() => practiceState() !== null, 'practice navigation')
+    const state = practiceState()
+    assert.equal(state?.date, '2026-12-27')
+    assert.deepEqual(
+      state?.lines?.map((line) => line.finnishWord),
+      ['talo', 'kissa'],
+    )
+  })
+
+  it('after midnight, picking another day and then the old day still practices the old day', async () => {
+    nowMs = RealDate.parse('2026-12-27T21:59:00Z')
+    await renderLog()
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ hôm nay', 'today button')
+    nowMs = RealDate.parse('2026-12-27T22:00:00Z')
+    await rerenderLogAfterMidnight(act)
+    await act(async () => {
+      clickDateChip('2026-12-18')
+    })
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-18', 'picked old day')
+    await act(async () => {
+      clickDateChip('2026-12-27')
+    })
+    await waitFor(
+      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      'returned to yesterday',
+    )
+    await act(async () => {
+      practiceButton()?.click()
+    })
+    await waitFor(() => practiceState() !== null, 'practice navigation')
+    const state = practiceState()
+    assert.equal(state?.date, '2026-12-27')
+    assert.deepEqual(
+      state?.lines?.map((line) => line.finnishWord),
+      ['talo', 'kissa'],
+    )
+  })
+
+  it('after midnight, an empty new day still lets the old day be practiced', async () => {
+    nowMs = RealDate.parse('2026-12-27T21:59:00Z')
+    await renderLog()
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ hôm nay', 'today button')
+    nowMs = RealDate.parse('2026-12-27T22:00:00Z')
+    await act(async () => {
+      practiceButton()?.click()
+    })
+    await waitFor(
+      () => (document.body.textContent ?? '').includes('Hôm nay chưa có từ nào để luyện.'),
+      'new day empty message',
+    )
+    await rerenderLogAfterMidnight(act)
+    await waitFor(
+      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      'old-day button after empty new day',
+    )
+    await act(async () => {
+      practiceButton()?.click()
+    })
+    await waitFor(() => practiceState() !== null, 'old day still practiceable')
+    const state = practiceState()
+    assert.equal(state?.date, '2026-12-27')
+    assert.deepEqual(
+      state?.lines?.map((line) => line.finnishWord),
+      ['talo', 'kissa'],
+    )
+  })
+
+  it('does not drop a practice click when midnight passes while the words are loading', async () => {
+    nowMs = RealDate.parse('2026-12-27T21:59:00Z')
+    await renderLog()
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ hôm nay', 'today button')
+    queryDelayMs = 250
+    await act(async () => {
+      practiceButton()?.click()
+    })
+    nowMs = RealDate.parse('2026-12-27T22:00:00Z')
+    await waitFor(() => practiceState() !== null, 'practice navigation after midnight during load')
+    const state = practiceState()
+    assert.equal(state?.date, '2026-12-27')
+    assert.deepEqual(
+      state?.lines?.map((line) => line.finnishWord),
+      ['talo', 'kissa'],
+    )
   })
 })

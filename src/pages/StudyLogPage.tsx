@@ -63,7 +63,6 @@ export function StudyLogPage() {
   const [practiceError, setPracticeError] = useState<string | null>(null)
   const selectedDateRef = useRef(selectedDate)
   const practiceRequestRef = useRef(0)
-  const openedTodayRef = useRef(today)
 
   useEffect(() => {
     let cancelled = false
@@ -160,19 +159,12 @@ export function StudyLogPage() {
     })
   const practiceButtonLabel = studyLogPracticeButtonLabel(selectedDate, today)
 
-  function currentPracticeDate(): string {
-    return resolvePracticeDate({
-      selectedDate: selectedDateRef.current,
-      openedToday: openedTodayRef.current,
-      liveToday: studyLog.today(),
-    })
-  }
-
   async function startLogPractice() {
+    const clickedDate = selectedDate
     const liveToday = studyLog.today()
     const requestDate = resolvePracticeDate({
-      selectedDate,
-      openedToday: openedTodayRef.current,
+      selectedDate: clickedDate,
+      openedToday: today,
       liveToday,
     })
     const requestId = ++practiceRequestRef.current
@@ -182,8 +174,8 @@ export function StudyLogPage() {
       const lines = await studyLog.listOwnPracticeLines(requestDate)
       if (
         !isCurrentPracticeRequest({
-          requestDate,
-          selectedDate: currentPracticeDate(),
+          requestDate: clickedDate,
+          selectedDate: selectedDateRef.current,
           requestId,
           currentRequestId: practiceRequestRef.current,
         })
@@ -202,8 +194,8 @@ export function StudyLogPage() {
     } catch (err) {
       if (
         !isCurrentPracticeRequest({
-          requestDate,
-          selectedDate: currentPracticeDate(),
+          requestDate: clickedDate,
+          selectedDate: selectedDateRef.current,
           requestId,
           currentRequestId: practiceRequestRef.current,
         })

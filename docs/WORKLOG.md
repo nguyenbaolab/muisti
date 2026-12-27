@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log: fix practice tests, midnight dates, and jsdom engines
+**Date:** 2026-12-27
+**Status:** Done
+
+- `npm test` now runs tsx with `--tsconfig tsconfig.app.json`, so JSX uses the automatic runtime. The unused `jsx` option on the root `tsconfig.json` is gone.
+- After Helsinki midnight, practice follows the date written on the button. If the button still says "Luyện từ hôm nay", it follows the new day. A re-render, picking another day and coming back, or an empty new day still lets the old day be practiced. A click is not dropped if midnight passes while the words are loading.
+- jsdom is 28.1.0, whose engines include the repo Node range (`>=22.12.0`). `src/types/jsdom.d.ts` stays in the test tsconfig and is excluded from the app tsconfig.
+- Tests: `src/pages/studyLogPractice.ui.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Study log: lock past-day practice with page tests
 **Date:** 2026-12-27
 **Status:** Done
