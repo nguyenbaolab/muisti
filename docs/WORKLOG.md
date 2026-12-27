@@ -4,11 +4,23 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log: lock past-day practice with page tests
+**Date:** 2026-12-27
+**Status:** Done
+
+- Added jsdom page tests that render `/log` and `/practice-file` with a fake Supabase client. They catch the seven wiring bugs that source-only checks missed: own-word button visibility, cancelling an in-flight practice load, ignoring a stale request, sending the chosen date, the old-day button label, using the preset word list, and showing the empty-day message.
+- If `/log` stays open across Helsinki midnight, "Luyện từ hôm nay" now practices the new day. An empty new day shows the same empty message as before.
+- Older days now use the button label "Luyện từ ngày YYYY-MM-DD".
+- Removed unused helpers `todayPracticeLocationState`, `listOwnTodayEntries`, and `listOwnTodayPracticeLines`.
+- Tests: `src/pages/studyLogPractice.ui.test.ts`, `src/lib/studyLog.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Study log: practice words from a past day
 **Date:** 2026-12-27
 **Status:** Done
 
-- `/log` now offers practice for any selected Helsinki day that has the signed-in user's own words. Today still uses "Luyện từ hôm nay"; an older day uses "Luyện từ YYYY-MM-DD", matching the dates already shown on the page.
+- `/log` now offers practice for any selected Helsinki day that has the signed-in user's own words. Today still uses "Luyện từ hôm nay"; an older day uses "Luyện từ ngày YYYY-MM-DD", matching the dates already shown on the page.
 - The button reuses the existing file-practice path: it loads `listOwnPracticeLines(date)` and opens `/practice-file` with those lines. Session type, word-count limit, and "do not write the log" stay the same.
 - Practice always uses the caller's own words, even when the page is showing everybody or another learner. A day with none of the caller's words has no button.
 - Changing the day drops an in-flight practice fetch. The practice screen keys the session on the preset date and word list, so going back and picking another day, or reloading, does not keep the previous day's cards.

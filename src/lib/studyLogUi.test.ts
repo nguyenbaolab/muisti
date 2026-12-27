@@ -21,6 +21,7 @@ import {
   studyLogEntriesSummary,
   studyLogLabelText,
   studyLogLearnerLabel,
+  resolvePracticeDate,
   studyLogPracticeButtonLabel,
   studyLogTableEmptyMessage,
   studyLogUserLabel,
@@ -107,7 +108,7 @@ describe('practice log-day button', () => {
 
   it('shows for an older day that has own words, and names that date', () => {
     assert.equal(canPracticeOwnDay({ ...base, selectedDate: '2026-12-18' }), true)
-    assert.equal(studyLogPracticeButtonLabel('2026-12-18', TODAY), 'Luyện từ 2026-12-18')
+    assert.equal(studyLogPracticeButtonLabel('2026-12-18', TODAY), 'Luyện từ ngày 2026-12-18')
   })
 
   it('hides when the selected day has none of the caller\'s words, including future dates', () => {
@@ -138,6 +139,25 @@ describe('practice log-day button', () => {
         ownWordCount: ownWordCountForDate(ownDays, TODAY),
       }),
       false,
+    )
+  })
+
+  it('follows the new Helsinki day after midnight when the page stayed on today', () => {
+    assert.equal(
+      resolvePracticeDate({
+        selectedDate: '2026-12-27',
+        openedToday: '2026-12-27',
+        liveToday: '2026-12-28',
+      }),
+      '2026-12-28',
+    )
+    assert.equal(
+      resolvePracticeDate({
+        selectedDate: '2026-12-18',
+        openedToday: '2026-12-27',
+        liveToday: '2026-12-28',
+      }),
+      '2026-12-18',
     )
   })
 

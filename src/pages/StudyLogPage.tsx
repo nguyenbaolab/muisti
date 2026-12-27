@@ -15,6 +15,7 @@ import {
   hasActiveStudyLogTableFilters,
   isCurrentPracticeRequest,
   ownWordCountForDate,
+  resolvePracticeDate,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
@@ -62,6 +63,7 @@ export function StudyLogPage() {
   const [practiceError, setPracticeError] = useState<string | null>(null)
   const selectedDateRef = useRef(selectedDate)
   const practiceRequestRef = useRef(0)
+  const openedTodayRef = useRef(today)
 
   useEffect(() => {
     let cancelled = false
@@ -158,8 +160,21 @@ export function StudyLogPage() {
     })
   const practiceButtonLabel = studyLogPracticeButtonLabel(selectedDate, today)
 
+  function currentPracticeDate(): string {
+    return resolvePracticeDate({
+      selectedDate: selectedDateRef.current,
+      openedToday: openedTodayRef.current,
+      liveToday: studyLog.today(),
+    })
+  }
+
   async function startLogPractice() {
-    const requestDate = selectedDate
+    const liveToday = studyLog.today()
+    const requestDate = resolvePracticeDate({
+      selectedDate,
+      openedToday: openedTodayRef.current,
+      liveToday,
+    })
     const requestId = ++practiceRequestRef.current
     setPracticeLoading(true)
     setPracticeError(null)
@@ -168,7 +183,7 @@ export function StudyLogPage() {
       if (
         !isCurrentPracticeRequest({
           requestDate,
-          selectedDate: selectedDateRef.current,
+          selectedDate: currentPracticeDate(),
           requestId,
           currentRequestId: practiceRequestRef.current,
         })
@@ -177,7 +192,7 @@ export function StudyLogPage() {
       }
       if (lines.length === 0) {
         setPracticeError(
-          requestDate === today
+          requestDate === liveToday
             ? 'Hôm nay chưa có từ nào để luyện.'
             : 'Ngày này chưa có từ nào để luyện.',
         )
@@ -188,7 +203,7 @@ export function StudyLogPage() {
       if (
         !isCurrentPracticeRequest({
           requestDate,
-          selectedDate: selectedDateRef.current,
+          selectedDate: currentPracticeDate(),
           requestId,
           currentRequestId: practiceRequestRef.current,
         })
@@ -197,7 +212,7 @@ export function StudyLogPage() {
       }
       console.error('study log page: log practice failed', err)
       setPracticeError(
-        requestDate === today
+        requestDate === liveToday
           ? 'Không mở được luyện từ hôm nay.'
           : 'Không mở được luyện từ ngày này.',
       )

@@ -175,22 +175,9 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     return listEntries(date, data.user.id)
   }
 
-  /**
-   * Words the signed-in user learned/reviewed today (Helsinki day). Always the caller's own
-   * log and always today.
-   */
-  async function listOwnTodayEntries(): Promise<StudyLogEntry[]> {
-    return listOwnEntries(today())
-  }
-
   /** Own words of one Helsinki day as lines for the free file practice (no file needed). */
   async function listOwnPracticeLines(date: string): Promise<ValidLine[]> {
     return entriesToPracticeLines(await listOwnEntries(date))
-  }
-
-  /** Today's own words as lines for the free file practice (no file needed). */
-  async function listOwnTodayPracticeLines(): Promise<ValidLine[]> {
-    return listOwnPracticeLines(today())
   }
 
   return {
@@ -200,9 +187,7 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     listEntries,
     listUsers,
     listOwnEntries,
-    listOwnTodayEntries,
     listOwnPracticeLines,
-    listOwnTodayPracticeLines,
   }
 }
 

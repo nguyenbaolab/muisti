@@ -56,11 +56,6 @@ export function logPracticeLocationState(lines: ValidLine[], date: string): File
   return { source: FILE_PRACTICE_LOG_SOURCE, date, lines }
 }
 
-/** @deprecated Use logPracticeLocationState; kept for the today button path. */
-export function todayPracticeLocationState(lines: ValidLine[], today: string): FilePracticePreset {
-  return logPracticeLocationState(lines, today)
-}
-
 /** Caption on the file-practice setup screen for a log-day session. */
 export function filePracticeLogCaption(date: string, today: string, wordCount: number): string {
   const dayLabel = date === today ? 'hôm nay' : `ngày ${date}`

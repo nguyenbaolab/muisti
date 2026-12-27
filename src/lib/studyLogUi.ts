@@ -73,7 +73,20 @@ export function canPracticeOwnDay(options: {
 
 /** Today keeps the original label; older days name the Helsinki date the page already shows. */
 export function studyLogPracticeButtonLabel(selectedDate: string, today: string): string {
-  return selectedDate === today ? 'Luyện từ hôm nay' : `Luyện từ ${selectedDate}`
+  return selectedDate === today ? 'Luyện từ hôm nay' : `Luyện từ ngày ${selectedDate}`
+}
+
+/**
+ * If the page was opened on Helsinki today and midnight passed without a date change,
+ * practice the new live today. A day the user picked stays that day.
+ */
+export function resolvePracticeDate(options: {
+  selectedDate: string
+  openedToday: string
+  liveToday: string
+}): string {
+  if (options.selectedDate === options.openedToday) return options.liveToday
+  return options.selectedDate
 }
 
 export function ownWordCountForDate(ownDays: StudyLogDay[], date: string): number {
