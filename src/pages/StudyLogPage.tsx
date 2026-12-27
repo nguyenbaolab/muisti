@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
@@ -6,17 +6,20 @@ import { Select } from '../components/Select'
 import { VocabTable } from '../components/VocabTable'
 import { studyLog } from '../lib/studyLogService'
 import {
-  canPracticeOwnToday,
+  canPracticeOwnDay,
   defaultStudyLogFilter,
   defaultStudyLogTableFilters,
   entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
   filterStudyLogEntries,
   hasActiveStudyLogTableFilters,
+  isCurrentPracticeRequest,
+  ownWordCountForDate,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
   studyLogDeckOptions,
+  studyLogPracticeButtonLabel,
   studyLogEntriesSummary,
   studyLogTableEmptyMessage,
   studyLogUserLabel,
@@ -24,7 +27,7 @@ import {
   type StudyLogFilter,
   type StudyLogTableFilters,
 } from '../lib/studyLogUi'
-import { todayPracticeLocationState } from '../lib/filePracticePreset'
+import { logPracticeLocationState } from '../lib/filePracticePreset'
 import { isIsoDate } from '../lib/helsinkiDate'
 import { supabase } from '../lib/supabase'
 import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
@@ -50,12 +53,15 @@ export function StudyLogPage() {
   const [selectedDate, setSelectedDate] = useState(today)
   const [users, setUsers] = useState<StudyLogUser[]>([])
   const [days, setDays] = useState<StudyLogDay[]>([])
+  const [ownDays, setOwnDays] = useState<StudyLogDay[]>([])
   const [entries, setEntries] = useState<StudyLogEntry[]>([])
   const [tableFilters, setTableFilters] = useState<StudyLogTableFilters>(defaultStudyLogTableFilters)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [practiceLoading, setPracticeLoading] = useState(false)
   const [practiceError, setPracticeError] = useState<string | null>(null)
+  const selectedDateRef = useRef(selectedDate)
+  const practiceRequestRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -90,20 +96,25 @@ export function StudyLogPage() {
       setPracticeError(null)
       setEntries(entriesAfterFilterOrDateChange())
       try {
-        const [nextUsers, nextDays, nextEntries] = await Promise.all([
+        const ownDaysPromise =
+          userId === currentUserId ? Promise.resolve(null) : studyLog.listDays(currentUserId)
+        const [nextUsers, nextDays, nextEntries, extraOwnDays] = await Promise.all([
           studyLog.listUsers(),
           studyLog.listDays(userId),
           studyLog.listEntries(selectedDate, userId),
+          ownDaysPromise,
         ])
         if (cancelled) return
         setUsers(nextUsers)
         setDays(nextDays)
+        setOwnDays(extraOwnDays ?? nextDays)
         setEntries(nextEntries)
       } catch (err) {
         if (cancelled) return
         console.error('study log page: load failed', err)
         setUsers((previous) => usersAfterLoadFailure(previous))
         setDays([])
+        setOwnDays([])
         setEntries(entriesAfterFilterOrDateChange())
         setError('Không tải được nhật ký học.')
       } finally {
@@ -136,32 +147,62 @@ export function StudyLogPage() {
       }
   const deckOptions = studyLogDeckOptions(entries)
   const showTableFilters = !loading && !error && entries.length > 0
+  const ownWordCount = ownWordCountForDate(ownDays, selectedDate)
   const showPractice =
     !loading &&
     currentUserId !== null &&
-    canPracticeOwnToday({
+    canPracticeOwnDay({
       selectedDate,
       today,
-      filter,
-      currentUserId,
-      ownTodayWordCount: unfilteredWordCount,
+      ownWordCount,
     })
+  const practiceButtonLabel = studyLogPracticeButtonLabel(selectedDate, today)
 
-  async function startTodayPractice() {
+  async function startLogPractice() {
+    const requestDate = selectedDate
+    const requestId = ++practiceRequestRef.current
     setPracticeLoading(true)
     setPracticeError(null)
     try {
-      const lines = await studyLog.listOwnTodayPracticeLines()
-      if (lines.length === 0) {
-        setPracticeError('Hôm nay chưa có từ nào để luyện.')
+      const lines = await studyLog.listOwnPracticeLines(requestDate)
+      if (
+        !isCurrentPracticeRequest({
+          requestDate,
+          selectedDate: selectedDateRef.current,
+          requestId,
+          currentRequestId: practiceRequestRef.current,
+        })
+      ) {
         return
       }
-      navigate('/practice-file', { state: todayPracticeLocationState(lines) })
+      if (lines.length === 0) {
+        setPracticeError(
+          requestDate === today
+            ? 'Hôm nay chưa có từ nào để luyện.'
+            : 'Ngày này chưa có từ nào để luyện.',
+        )
+        return
+      }
+      navigate('/practice-file', { state: logPracticeLocationState(lines, requestDate) })
     } catch (err) {
-      console.error('study log page: today practice failed', err)
-      setPracticeError('Không mở được luyện từ hôm nay.')
+      if (
+        !isCurrentPracticeRequest({
+          requestDate,
+          selectedDate: selectedDateRef.current,
+          requestId,
+          currentRequestId: practiceRequestRef.current,
+        })
+      ) {
+        return
+      }
+      console.error('study log page: log practice failed', err)
+      setPracticeError(
+        requestDate === today
+          ? 'Không mở được luyện từ hôm nay.'
+          : 'Không mở được luyện từ ngày này.',
+      )
     } finally {
-      setPracticeLoading(false)
+      if (requestId === practiceRequestRef.current) setPracticeLoading(false)
     }
   }
 
@@ -175,6 +216,10 @@ export function StudyLogPage() {
   }
 
   function changeDate(next: string) {
+    selectedDateRef.current = next
+    practiceRequestRef.current += 1
+    setPracticeLoading(false)
+    setPracticeError(null)
     setSelectedDate(next)
     setTableFilters(defaultStudyLogTableFilters())
   }
@@ -195,9 +240,9 @@ export function StudyLogPage() {
             type="button"
             variant="success"
             loading={practiceLoading}
-            onClick={() => void startTodayPractice()}
+            onClick={() => void startLogPractice()}
           >
-            Luyện từ hôm nay
+            {practiceButtonLabel}
           </Button>
         ) : null}
       </div>

@@ -6,7 +6,12 @@ import { Input } from '../components/Input'
 import { ParseErrorList } from '../components/ParseErrorList'
 import { parseDeckFile, type ParseError, type ValidLine } from '../lib/deckParser'
 import { VOCAB_FILE_ACCEPT } from '../lib/vocabFile'
-import { readFilePracticePreset } from '../lib/filePracticePreset'
+import {
+  filePracticeLogCaption,
+  filePracticePresetKey,
+  readFilePracticePreset,
+} from '../lib/filePracticePreset'
+import { helsinkiIsoDate } from '../lib/helsinkiDate'
 import {
   advanceSession,
   applyWrong,
@@ -88,11 +93,13 @@ function lineToSessionCard(line: ValidLine, index: number): SessionCard {
 
 export function FilePracticePage() {
   const location = useLocation()
-  const initialPreset = readFilePracticePreset(location.state)
+  const today = helsinkiIsoDate()
+  const initialPreset = readFilePracticePreset(location.state, today)
 
   const [pageState, setPageState] = useState<PageState>(initialPreset ? 'setup' : 'upload')
   const [fileName, setFileName] = useState<string | null>(null)
-  const [fromTodayLog, setFromTodayLog] = useState(Boolean(initialPreset))
+  const [fromStudyLog, setFromStudyLog] = useState(Boolean(initialPreset))
+  const [logDate, setLogDate] = useState<string | null>(initialPreset?.date ?? null)
   const [parseErrors, setParseErrors] = useState<ParseError[]>([])
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [validLines, setValidLines] = useState<ValidLine[]>(initialPreset?.lines ?? [])
@@ -121,6 +128,8 @@ export function FilePracticePage() {
   const [questionNumber, setQuestionNumber] = useState(0)
 
   const typedInputRef = useRef<HTMLInputElement | null>(null)
+  const appliedPresetKeyRef = useRef(initialPreset ? filePracticePresetKey(initialPreset) : null)
+  const appliedLocationKeyRef = useRef(location.key)
 
   const enabledForms: Form[] = [
     ...(typeEnabled ? (['type'] as const) : []),
@@ -195,7 +204,8 @@ export function FilePracticePage() {
       setUploadMessage(null)
       setValidLines(result.validLines)
       setChosenCount(result.validLines.length)
-      setFromTodayLog(false)
+      setFromStudyLog(false)
+      setLogDate(null)
       setPageState('setup')
     }
     reader.onerror = () => {
@@ -317,7 +327,8 @@ export function FilePracticePage() {
     setFinnishPool([])
     setMeaningPool([])
     setFileName(null)
-    setFromTodayLog(false)
+    setFromStudyLog(false)
+    setLogDate(null)
     setParseErrors([])
     setUploadMessage(null)
     setChosenCount(0)
@@ -340,6 +351,38 @@ export function FilePracticePage() {
     setSelectedOption(null)
     setPageState('setup')
   }
+
+  useEffect(() => {
+    if (appliedLocationKeyRef.current === location.key) return
+    appliedLocationKeyRef.current = location.key
+    const preset = readFilePracticePreset(location.state, today)
+    if (!preset) return
+    const nextKey = filePracticePresetKey(preset)
+    if (appliedPresetKeyRef.current === nextKey) return
+    appliedPresetKeyRef.current = nextKey
+    setFromStudyLog(true)
+    setLogDate(preset.date)
+    setValidLines(preset.lines)
+    setChosenCount(preset.lines.length)
+    setFileName(null)
+    setParseErrors([])
+    setUploadMessage(null)
+    setQueue([])
+    setCompletedCards([])
+    setSessionStartTime(null)
+    setInitialSessionSize(0)
+    setFinnishPool([])
+    setMeaningPool([])
+    setFeedback(null)
+    setTypedAnswer('')
+    setSelectedOption(null)
+    setCorrectAttempts(0)
+    setWrongAttempts(0)
+    setPlannedAttempts(0)
+    setElapsedSec(0)
+    setQuestionNumber(0)
+    setPageState('setup')
+  }, [location.key, location.state, today])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -453,8 +496,8 @@ export function FilePracticePage() {
       <div className="mx-auto w-full max-w-xl">
         <h1>Luyện file tự do</h1>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          {fromTodayLog
-            ? `Từ hôm nay — ${validLines.length} từ. Không ghi database.`
+          {fromStudyLog && logDate
+            ? filePracticeLogCaption(logDate, today, validLines.length)
             : `${fileName ? `File: ${fileName}` : 'File đã tải'} — ${validLines.length} từ hợp lệ. Không ghi database.`}
         </p>
 
@@ -553,9 +596,9 @@ export function FilePracticePage() {
             Bắt đầu luyện tập
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
-            {fromTodayLog ? 'Chọn file' : 'Đổi file'}
+            {fromStudyLog ? 'Chọn file' : 'Đổi file'}
           </Button>
-          {fromTodayLog ? (
+          {fromStudyLog ? (
             <Link to="/log" className={buttonSecondaryClassName}>
               Về nhật ký
             </Link>
@@ -635,7 +678,7 @@ export function FilePracticePage() {
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Button type="button" variant="primary" onClick={backToSetup}>
-            {fromTodayLog ? 'Luyện lại' : 'Luyện lại file này'}
+            {fromStudyLog ? 'Luyện lại' : 'Luyện lại file này'}
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
             Luyện file khác

@@ -4,6 +4,18 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log: practice words from a past day
+**Date:** 2026-12-27
+**Status:** Done
+
+- `/log` now offers practice for any selected Helsinki day that has the signed-in user's own words. Today still uses "Luyện từ hôm nay"; an older day uses "Luyện từ YYYY-MM-DD", matching the dates already shown on the page.
+- The button reuses the existing file-practice path: it loads `listOwnPracticeLines(date)` and opens `/practice-file` with those lines. Session type, word-count limit, and "do not write the log" stay the same.
+- Practice always uses the caller's own words, even when the page is showing everybody or another learner. A day with none of the caller's words has no button.
+- Changing the day drops an in-flight practice fetch. The practice screen keys the session on the preset date and word list, so going back and picking another day, or reloading, does not keep the previous day's cards.
+- Tests: `src/lib/studyLog.test.ts`, `src/lib/studyLogUi.test.ts`. Checks: `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+---
+
 ## Deck page: wrap Vietnamese meanings and keep UI in sync after a partial save
 **Date:** 2026-12-22
 **Status:** Done

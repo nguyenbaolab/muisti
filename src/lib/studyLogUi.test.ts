@@ -3,14 +3,16 @@ import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import type { StudyLogDay, StudyLogEntry } from '../types/database.ts'
 import {
-  canPracticeOwnToday,
+  canPracticeOwnDay,
   defaultStudyLogFilter,
   defaultStudyLogTableFilters,
   entriesAfterFilterOrDateChange,
   entriesToVocabTableItems,
   filterStudyLogEntries,
   hasActiveStudyLogTableFilters,
+  isCurrentPracticeRequest,
   isOwnStudyLogFilter,
+  ownWordCountForDate,
   resolveStudyLogUserId,
   studyLogDateOptions,
   studyLogDaySummary,
@@ -19,14 +21,18 @@ import {
   studyLogEntriesSummary,
   studyLogLabelText,
   studyLogLearnerLabel,
+  studyLogPracticeButtonLabel,
   studyLogTableEmptyMessage,
   studyLogUserLabel,
   usersAfterLoadFailure,
 } from './studyLogUi.ts'
 import {
+  FILE_PRACTICE_LOG_SOURCE,
   FILE_PRACTICE_TODAY_SOURCE,
+  filePracticeLogCaption,
+  filePracticePresetKey,
+  logPracticeLocationState,
   readFilePracticePreset,
-  todayPracticeLocationState,
 } from './filePracticePreset.ts'
 
 const ME = '99999999-9999-4999-8999-999999999999'
@@ -87,25 +93,82 @@ describe('study log date selection', () => {
   })
 })
 
-describe('practice today button', () => {
+describe('practice log-day button', () => {
   const base = {
     selectedDate: TODAY,
     today: TODAY,
-    filter: 'me' as const,
-    currentUserId: ME,
-    ownTodayWordCount: 2,
+    ownWordCount: 2,
   }
 
-  it('shows only for own Helsinki today when there are words', () => {
-    assert.equal(canPracticeOwnToday(base), true)
-    assert.equal(canPracticeOwnToday({ ...base, filter: ME }), true)
+  it('shows for Helsinki today when the signed-in user has words', () => {
+    assert.equal(canPracticeOwnDay(base), true)
+    assert.equal(studyLogPracticeButtonLabel(TODAY, TODAY), 'Luyện từ hôm nay')
   })
 
-  it('hides for older days, other users, everybody, and empty today', () => {
-    assert.equal(canPracticeOwnToday({ ...base, selectedDate: '2026-12-18' }), false)
-    assert.equal(canPracticeOwnToday({ ...base, filter: OTHER }), false)
-    assert.equal(canPracticeOwnToday({ ...base, filter: 'all' }), false)
-    assert.equal(canPracticeOwnToday({ ...base, ownTodayWordCount: 0 }), false)
+  it('shows for an older day that has own words, and names that date', () => {
+    assert.equal(canPracticeOwnDay({ ...base, selectedDate: '2026-12-18' }), true)
+    assert.equal(studyLogPracticeButtonLabel('2026-12-18', TODAY), 'Luyện từ 2026-12-18')
+  })
+
+  it('hides when the selected day has none of the caller\'s words, including future dates', () => {
+    assert.equal(canPracticeOwnDay({ ...base, ownWordCount: 0 }), false)
+    assert.equal(
+      canPracticeOwnDay({ selectedDate: '2026-12-18', today: TODAY, ownWordCount: 0 }),
+      false,
+    )
+    assert.equal(
+      canPracticeOwnDay({ selectedDate: '2026-12-20', today: TODAY, ownWordCount: 3 }),
+      false,
+    )
+  })
+
+  it('counts only the caller\'s days, not the currently displayed learner list', () => {
+    const ownDays = [day({ date: '2026-12-18', word_count: 4 })]
+    const everybodyDays = [
+      day({ date: TODAY, word_count: 9 }),
+      day({ date: '2026-12-18', word_count: 20 }),
+    ]
+    assert.equal(ownWordCountForDate(ownDays, TODAY), 0)
+    assert.equal(ownWordCountForDate(ownDays, '2026-12-18'), 4)
+    assert.equal(ownWordCountForDate(everybodyDays, TODAY), 9)
+    assert.equal(
+      canPracticeOwnDay({
+        selectedDate: TODAY,
+        today: TODAY,
+        ownWordCount: ownWordCountForDate(ownDays, TODAY),
+      }),
+      false,
+    )
+  })
+
+  it('drops a practice fetch after the selected day changes, including while loading', () => {
+    assert.equal(
+      isCurrentPracticeRequest({
+        requestDate: '2026-12-18',
+        selectedDate: '2026-12-18',
+        requestId: 2,
+        currentRequestId: 2,
+      }),
+      true,
+    )
+    assert.equal(
+      isCurrentPracticeRequest({
+        requestDate: '2026-12-18',
+        selectedDate: '2026-12-17',
+        requestId: 2,
+        currentRequestId: 3,
+      }),
+      false,
+    )
+    assert.equal(
+      isCurrentPracticeRequest({
+        requestDate: TODAY,
+        selectedDate: TODAY,
+        requestId: 1,
+        currentRequestId: 2,
+      }),
+      false,
+    )
   })
 })
 
@@ -215,27 +278,60 @@ describe('study log load recovery', () => {
   })
 })
 
-describe('file practice preset from today log', () => {
+describe('file practice preset from the study log', () => {
   const lines = [
     { lineNumber: 1, finnishWord: 'talo', translation: 'house' },
     { lineNumber: 2, finnishWord: 'kissa', translation: 'cat' },
   ]
+  const olderLines = [{ lineNumber: 1, finnishWord: 'kirja', translation: 'book' }]
 
-  it('accepts a today-log preset and rejects other state', () => {
-    assert.deepEqual(readFilePracticePreset(todayPracticeLocationState(lines)), {
-      source: FILE_PRACTICE_TODAY_SOURCE,
+  it('accepts a log-day preset and rejects other state', () => {
+    assert.deepEqual(readFilePracticePreset(logPracticeLocationState(lines, TODAY), TODAY), {
+      source: FILE_PRACTICE_LOG_SOURCE,
+      date: TODAY,
       lines,
     })
-    assert.equal(readFilePracticePreset(null), null)
-    assert.equal(readFilePracticePreset({ source: 'file', lines }), null)
-    assert.equal(readFilePracticePreset({ source: FILE_PRACTICE_TODAY_SOURCE, lines: [] }), null)
+    assert.equal(readFilePracticePreset(null, TODAY), null)
+    assert.equal(readFilePracticePreset({ source: 'file', lines }, TODAY), null)
     assert.equal(
-      readFilePracticePreset({
-        source: FILE_PRACTICE_TODAY_SOURCE,
-        lines: [{ finnishWord: 'talo' }],
-      }),
+      readFilePracticePreset({ source: FILE_PRACTICE_LOG_SOURCE, date: TODAY, lines: [] }, TODAY),
       null,
     )
+    assert.equal(
+      readFilePracticePreset(
+        {
+          source: FILE_PRACTICE_LOG_SOURCE,
+          date: TODAY,
+          lines: [{ finnishWord: 'talo' }],
+        },
+        TODAY,
+      ),
+      null,
+    )
+    assert.equal(
+      readFilePracticePreset({ source: FILE_PRACTICE_LOG_SOURCE, lines }, TODAY),
+      null,
+    )
+  })
+
+  it('still opens an older today-log session that omitted the date', () => {
+    assert.deepEqual(
+      readFilePracticePreset({ source: FILE_PRACTICE_TODAY_SOURCE, lines }, TODAY),
+      { source: FILE_PRACTICE_TODAY_SOURCE, date: TODAY, lines },
+    )
+  })
+
+  it('reload restores the same day words, and a later day is a different session', () => {
+    const dayA = logPracticeLocationState(olderLines, '2026-12-18')
+    const dayB = logPracticeLocationState(lines, '2026-12-17')
+    assert.deepEqual(readFilePracticePreset(dayA, TODAY)?.lines, olderLines)
+    assert.equal(readFilePracticePreset(dayA, TODAY)?.date, '2026-12-18')
+    assert.notEqual(filePracticePresetKey(dayA), filePracticePresetKey(dayB))
+    assert.equal(
+      filePracticeLogCaption('2026-12-18', TODAY, 1),
+      'Từ ngày 2026-12-18 — 1 từ. Không ghi database.',
+    )
+    assert.equal(filePracticeLogCaption(TODAY, TODAY, 2), 'Từ hôm nay — 2 từ. Không ghi database.')
   })
 })
 
@@ -399,7 +495,7 @@ describe('study log UI wiring', () => {
     assert.match(source, /studyLog\.listDays/)
     assert.match(source, /studyLog\.listEntries/)
     assert.match(source, /studyLog\.listUsers/)
-    assert.match(source, /studyLog\.listOwnTodayPracticeLines/)
+    assert.match(source, /studyLog\.listOwnPracticeLines/)
     assert.doesNotMatch(source, /studyLog\.logCard/)
     assert.match(source, /VocabTable/)
     assert.match(source, /studyLogUserLabel/)
@@ -409,21 +505,26 @@ describe('study log UI wiring', () => {
     assert.match(source, /showLearner=\{filter === 'all'\}/)
   })
 
-  it('StudyLogPage filters the table without changing today practice', () => {
+  it('StudyLogPage filters the table without changing log-day practice', () => {
     const source = read('../pages/StudyLogPage.tsx')
     assert.match(source, /filterStudyLogEntries/)
     assert.match(source, /defaultStudyLogTableFilters/)
     assert.match(source, /Bỏ lọc/)
     assert.match(source, /Tìm từ hoặc nghĩa/)
-    assert.match(source, /ownTodayWordCount: unfilteredWordCount/)
+    assert.match(source, /ownWordCountForDate\(ownDays, selectedDate\)/)
+    assert.match(source, /listOwnPracticeLines\(requestDate\)/)
+    assert.match(source, /isCurrentPracticeRequest/)
     assert.match(source, /setTableFilters\(defaultStudyLogTableFilters\(\)\)/)
     assert.match(source, /changeLearner/)
     assert.match(source, /changeDate/)
+    assert.match(source, /Luyện từ hôm nay|studyLogPracticeButtonLabel/)
   })
 
   it('FilePracticePage can load a preset without importing the study log', () => {
     const source = read('../pages/FilePracticePage.tsx')
     assert.match(source, /readFilePracticePreset/)
+    assert.match(source, /filePracticePresetKey/)
+    assert.match(source, /location\.key/)
     assert.doesNotMatch(source, /studyLogService/)
     assert.doesNotMatch(source, /from '\.\.\/lib\/studyLog'/)
     assert.doesNotMatch(source, /lib\/supabase/)

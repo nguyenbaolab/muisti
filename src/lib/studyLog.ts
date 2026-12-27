@@ -14,7 +14,7 @@ import { helsinkiIsoDate, isIsoDate } from './helsinkiDate'
  * Write side: logCard() is called where the app saves SRS results for a card of a saved deck
  * (ReviewPage). It is NOT called by the free file practice (FilePracticePage) or by
  * Level 2 practice, so those never reach the log.
- * Read side: day list, entries for a day, user list, and "words I learned today".
+ * Read side: day list, entries for a day, user list, and "words I learned" for a Helsinki day.
  *
  * The functions take a Supabase client so tests can pass a fake; the app-wide instance is
  * built in studyLogService.ts.
@@ -163,20 +163,34 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
   }
 
   /**
-   * Words the signed-in user learned/reviewed today (Helsinki day). Always the caller's own
-   * log and always today; there is no date or user parameter on purpose.
+   * Words the signed-in user learned/reviewed on one Helsinki day. Always the caller's own
+   * log; there is no user parameter on purpose, so the page filter cannot leak other people.
    */
-  async function listOwnTodayEntries(): Promise<StudyLogEntry[]> {
+  async function listOwnEntries(date: string): Promise<StudyLogEntry[]> {
+    assertDate(date)
     const { data, error } = await client.auth.getUser()
     if (error || !data.user) {
       throw new StudyLogError('Not signed in', { cause: error })
     }
-    return listEntries(today(), data.user.id)
+    return listEntries(date, data.user.id)
+  }
+
+  /**
+   * Words the signed-in user learned/reviewed today (Helsinki day). Always the caller's own
+   * log and always today.
+   */
+  async function listOwnTodayEntries(): Promise<StudyLogEntry[]> {
+    return listOwnEntries(today())
+  }
+
+  /** Own words of one Helsinki day as lines for the free file practice (no file needed). */
+  async function listOwnPracticeLines(date: string): Promise<ValidLine[]> {
+    return entriesToPracticeLines(await listOwnEntries(date))
   }
 
   /** Today's own words as lines for the free file practice (no file needed). */
   async function listOwnTodayPracticeLines(): Promise<ValidLine[]> {
-    return entriesToPracticeLines(await listOwnTodayEntries())
+    return listOwnPracticeLines(today())
   }
 
   return {
@@ -185,7 +199,9 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     listDays,
     listEntries,
     listUsers,
+    listOwnEntries,
     listOwnTodayEntries,
+    listOwnPracticeLines,
     listOwnTodayPracticeLines,
   }
 }
