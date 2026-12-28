@@ -1,0 +1,685 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "muisti — architecture on main",
+    "locale": "en",
+    "output": "docs/architecture/architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/nguyenbaolab/muisti.git",
+      "revision": "b5a6413bd26185c4eb3b1762f3fe09f050c5e996"
+    }
+  },
+  "components": [
+    {
+      "id": "assets",
+      "type": "cloud",
+      "label": "Cloudflare static assets",
+      "sublabel": "dist/ with SPA fallback",
+      "pos": [
+        40,
+        24
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "wrangler.jsonc",
+          "line": 7,
+          "end_line": 12,
+          "label": "assets and run_worker_first"
+        },
+        {
+          "path": "worker/index.ts",
+          "line": 660,
+          "label": "env.ASSETS.fetch"
+        }
+      ]
+    },
+    {
+      "id": "shell",
+      "type": "frontend",
+      "label": "App shell + routes",
+      "sublabel": "session gate, nav, theme",
+      "pos": [
+        40,
+        152
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/App.tsx",
+          "line": 20,
+          "end_line": 82,
+          "label": "AuthRoutes"
+        },
+        {
+          "path": "src/pages/LoginPage.tsx",
+          "line": 26,
+          "end_line": 40,
+          "label": "password sign-in"
+        }
+      ]
+    },
+    {
+      "id": "decks",
+      "type": "frontend",
+      "label": "Deck pages + parser",
+      "sublabel": "create, edit, clone, fix cards",
+      "pos": [
+        40,
+        268
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/pages/CreateDeckPage.tsx",
+          "line": 89,
+          "end_line": 140,
+          "label": "parse and insert"
+        },
+        {
+          "path": "src/pages/DeckPreviewPage.tsx",
+          "line": 100,
+          "end_line": 140,
+          "label": "clone"
+        },
+        {
+          "path": "src/lib/deckParser.ts",
+          "line": 15,
+          "end_line": 30,
+          "label": "word;meaning file"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "type": "frontend",
+      "label": "Home + Review (SRS)",
+      "sublabel": "due words, SM-2 style schedule",
+      "pos": [
+        40,
+        384
+      ],
+      "size": [
+        280,
+        168
+      ],
+      "sources": [
+        {
+          "path": "src/pages/ReviewPage.tsx",
+          "line": 490,
+          "end_line": 521,
+          "label": "persist and log"
+        },
+        {
+          "path": "src/pages/ReviewPage.tsx",
+          "line": 111,
+          "end_line": 195,
+          "label": "enroll active pool"
+        },
+        {
+          "path": "src/pages/HomePage.tsx",
+          "line": 240,
+          "end_line": 268,
+          "label": "today summary"
+        }
+      ]
+    },
+    {
+      "id": "logpage",
+      "type": "frontend",
+      "label": "Study log page",
+      "sublabel": "days, words, user filter",
+      "pos": [
+        40,
+        600
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/pages/StudyLogPage.tsx",
+          "line": 94,
+          "end_line": 110,
+          "label": "load log"
+        },
+        {
+          "path": "src/lib/studyLog.ts",
+          "line": 121,
+          "end_line": 163,
+          "label": "RPC and reads"
+        }
+      ]
+    },
+    {
+      "id": "filep",
+      "type": "frontend",
+      "label": "Practice from a file",
+      "sublabel": "in memory, no database writes",
+      "pos": [
+        40,
+        716
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/pages/FilePracticePage.tsx",
+          "line": 186,
+          "label": "parseDeckFile"
+        },
+        {
+          "path": "src/lib/filePracticePreset.ts",
+          "line": 55,
+          "end_line": 57,
+          "label": "words from a log day"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "type": "frontend",
+      "label": "Admin page",
+      "sublabel": "quota and admin flag",
+      "pos": [
+        40,
+        832
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/components/AdminRoute.tsx",
+          "line": 9,
+          "end_line": 45,
+          "label": "admin gate"
+        },
+        {
+          "path": "src/pages/AdminPage.tsx",
+          "line": 136,
+          "end_line": 166,
+          "label": "update profiles"
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "type": "frontend",
+      "label": "Level 2 practice",
+      "sublabel": "fill-blank and multiple choice",
+      "pos": [
+        40,
+        948
+      ],
+      "size": [
+        280,
+        168
+      ],
+      "sources": [
+        {
+          "path": "src/pages/PracticePage.tsx",
+          "line": 62,
+          "end_line": 110,
+          "label": "eligible words"
+        },
+        {
+          "path": "src/lib/generateExercise.ts",
+          "line": 56,
+          "end_line": 95,
+          "label": "POST with token"
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "Supabase Auth",
+      "sublabel": "email + password sign-in",
+      "pos": [
+        520,
+        152
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "src/pages/LoginPage.tsx",
+          "line": 32,
+          "end_line": 35,
+          "label": "signInWithPassword"
+        },
+        {
+          "path": "src/lib/supabase.ts",
+          "line": 11,
+          "end_line": 14,
+          "label": "createClient"
+        }
+      ]
+    },
+    {
+      "id": "tdecks",
+      "type": "database",
+      "label": "decks + vocab_items",
+      "sublabel": "owner writes, public read",
+      "pos": [
+        520,
+        268
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/20260914_007_deck_based_schema.sql",
+          "line": 18,
+          "end_line": 34,
+          "label": "tables"
+        },
+        {
+          "path": "supabase/migrations/20260914_007_deck_based_schema.sql",
+          "line": 53,
+          "end_line": 124,
+          "label": "RLS policies"
+        }
+      ]
+    },
+    {
+      "id": "tprog",
+      "type": "database",
+      "label": "user_vocab_progress",
+      "sublabel": "own rows only",
+      "pos": [
+        520,
+        384
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/20260914_007_deck_based_schema.sql",
+          "line": 36,
+          "end_line": 45
+        },
+        {
+          "path": "supabase/migrations/20260914_007_deck_based_schema.sql",
+          "line": 125,
+          "end_line": 142,
+          "label": "RLS"
+        }
+      ]
+    },
+    {
+      "id": "tlog",
+      "type": "database",
+      "label": "study_log + 2 RPCs",
+      "sublabel": "append-only, all users can read",
+      "pos": [
+        520,
+        488
+      ],
+      "size": [
+        280,
+        176
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/20261219_012_study_log.sql",
+          "line": 16,
+          "end_line": 34,
+          "label": "table"
+        },
+        {
+          "path": "supabase/migrations/20261219_012_study_log.sql",
+          "line": 48,
+          "end_line": 103,
+          "label": "trigger and RLS"
+        }
+      ]
+    },
+    {
+      "id": "tprof",
+      "type": "database",
+      "label": "profiles",
+      "sublabel": "is_admin, daily quota",
+      "pos": [
+        520,
+        832
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/20260926_010_exercise_generation.sql",
+          "line": 7,
+          "end_line": 31
+        },
+        {
+          "path": "supabase/migrations/20260928_011_rls_and_super_admin.sql",
+          "line": 29,
+          "end_line": 49,
+          "label": "RLS"
+        }
+      ]
+    },
+    {
+      "id": "tex",
+      "type": "database",
+      "label": "generated_exercises + quota",
+      "sublabel": "exercise pool, usage per day",
+      "pos": [
+        520,
+        948
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/20260926_010_exercise_generation.sql",
+          "line": 42,
+          "end_line": 70,
+          "label": "two tables"
+        },
+        {
+          "path": "supabase/migrations/20260926_010_exercise_generation.sql",
+          "line": 74,
+          "end_line": 86,
+          "label": "read policy"
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Cloudflare Worker",
+      "sublabel": "POST /api/generate-exercise",
+      "pos": [
+        970,
+        152
+      ],
+      "size": [
+        220,
+        964
+      ],
+      "sources": [
+        {
+          "path": "worker/index.ts",
+          "line": 559,
+          "end_line": 647,
+          "label": "handler"
+        },
+        {
+          "path": "worker/index.ts",
+          "line": 492,
+          "end_line": 557,
+          "label": "quota, Claude, insert"
+        },
+        {
+          "path": "worker/index.ts",
+          "line": 649,
+          "end_line": 662,
+          "label": "routing"
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "type": "external",
+      "label": "Claude API",
+      "sublabel": "claude-sonnet-4-6",
+      "pos": [
+        970,
+        1208
+      ],
+      "size": [
+        220,
+        64
+      ],
+      "sources": [
+        {
+          "path": "worker/index.ts",
+          "line": 392,
+          "end_line": 424,
+          "label": "messages request"
+        }
+      ]
+    },
+    {
+      "id": "level3",
+      "type": "backend",
+      "label": "Level 3: cloze in context",
+      "sublabel": "needs a local Ollama model",
+      "pos": [
+        40,
+        1300
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "docs/project/REQUIREMENTS.md",
+          "line": 108,
+          "end_line": 110
+        }
+      ]
+    },
+    {
+      "id": "level4",
+      "type": "backend",
+      "label": "Level 4: free writing",
+      "sublabel": "needs AI grading",
+      "pos": [
+        520,
+        1300
+      ],
+      "size": [
+        280,
+        64
+      ],
+      "sources": [
+        {
+          "path": "docs/project/REQUIREMENTS.md",
+          "line": 112,
+          "end_line": 114
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Browser · React SPA",
+      "wraps": [
+        "shell",
+        "decks",
+        "review",
+        "logpage",
+        "filep",
+        "admin",
+        "practice"
+      ],
+      "pad": 20
+    },
+    {
+      "kind": "region",
+      "label": "Supabase · Postgres with RLS",
+      "wraps": [
+        "auth",
+        "tdecks",
+        "tprog",
+        "tlog",
+        "tprof",
+        "tex"
+      ],
+      "pad": 20
+    },
+    {
+      "kind": "region",
+      "label": "Planned, not built yet",
+      "wraps": [
+        "level3",
+        "level4"
+      ],
+      "pad": 24
+    }
+  ],
+  "connections": [
+    {
+      "id": "serve",
+      "from": "assets",
+      "to": "shell",
+      "label": "serves the app"
+    },
+    {
+      "id": "signin",
+      "from": "shell",
+      "to": "auth",
+      "label": "sign in"
+    },
+    {
+      "id": "deckcrud",
+      "from": "decks",
+      "to": "tdecks",
+      "label": "CRUD"
+    },
+    {
+      "id": "prog",
+      "from": "review",
+      "to": "tprog",
+      "label": "read + update"
+    },
+    {
+      "id": "logw",
+      "from": "review",
+      "to": "tlog",
+      "label": "log each card"
+    },
+    {
+      "id": "logr",
+      "from": "logpage",
+      "to": "tlog",
+      "label": "read"
+    },
+    {
+      "id": "preset",
+      "from": "logpage",
+      "to": "filep",
+      "label": "practice day"
+    },
+    {
+      "id": "adm",
+      "from": "admin",
+      "to": "tprof",
+      "label": "list + update"
+    },
+    {
+      "id": "exread",
+      "from": "practice",
+      "to": "tex",
+      "label": "shown counts"
+    },
+    {
+      "id": "api",
+      "from": "practice",
+      "to": "worker",
+      "label": "Bearer token"
+    },
+    {
+      "id": "wauth",
+      "from": "worker",
+      "to": "auth",
+      "label": "verify token"
+    },
+    {
+      "id": "wvocab",
+      "from": "worker",
+      "to": "tdecks",
+      "label": "owned word"
+    },
+    {
+      "id": "wprof",
+      "from": "worker",
+      "to": "tprof",
+      "label": "quota limit"
+    },
+    {
+      "id": "wex",
+      "from": "worker",
+      "to": "tex",
+      "label": "pool + quota"
+    },
+    {
+      "id": "llm",
+      "from": "worker",
+      "to": "claude",
+      "label": "HTTPS"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Level 2 exercise path",
+      "items": [
+        "The Worker verifies the Supabase access token before anything else.",
+        "A pooled exercise is served first; Claude is called only when the pool has none.",
+        "The daily quota (default 10) counts only newly generated exercises.",
+        "Writes to the pool and quota use the service role key, kept in the Worker."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Review and study log",
+      "items": [
+        "Each deck keeps an active pool of 10 to 30 words in learning.",
+        "A deck session takes up to 20 due words, a mixed session up to 30.",
+        "Extra review writes nothing. A failed log write never blocks studying.",
+        "A database trigger sets the log day (Europe/Helsinki) and copies the word and deck name."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Days are not one clock",
+      "items": [
+        "Review due dates use the device local date.",
+        "The study log uses the Europe/Helsinki date.",
+        "The exercise quota uses the UTC date."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Calls not drawn",
+      "items": [
+        "Most pages also read the signed-in user from Supabase Auth.",
+        "Deck pages read progress and profiles; editing a card retires its cached exercises.",
+        "Home, Review and Practice also read decks and vocab_items.",
+        "The shell reads profiles.is_admin to show the Admin link."
+      ]
+    }
+  ]
+}
