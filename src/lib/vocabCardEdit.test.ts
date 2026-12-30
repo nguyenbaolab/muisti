@@ -263,7 +263,7 @@ describe('deck card edit wiring', () => {
     assert.match(rowSource, /wrap-anywhere/)
     assert.doesNotMatch(rowSource, /break-all/)
     assert.match(rowSource, /colSpan=\{3\}/)
-    assert.match(detailSource, /w-\[4\.5rem\]/)
+    assert.match(detailSource, /w-\[6\.5rem\]/)
     assert.match(detailSource, /if \(result\.fields\)/)
     assert.doesNotMatch(previewSource, /updateVocabCard/)
     assert.doesNotMatch(previewSource, /VocabCardRow/)

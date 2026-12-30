@@ -38,6 +38,16 @@ Trên trang **Decks**, bấm nút xanh **Luyện file tự do**:
 
 ---
 
+## Deleting words
+
+Open your deck. Press **Xóa** beside a word, or **Chọn để xóa** to tick several and delete them together. You are asked to confirm first.
+
+- The learning progress of a deleted word is deleted too. This cannot be undone.
+- The study log (**Nhật ký**) keeps what you studied, and you can still practice it from there.
+- If the deck is public, the word disappears for other people as well. Copies they cloned earlier keep it.
+
+---
+
 ## When new words are added
 
 New words are added when you press **Bắt đầu ôn tập** inside a deck (not on the mixed **Ôn tập** page).

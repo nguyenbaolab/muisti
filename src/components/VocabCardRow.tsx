@@ -20,6 +20,14 @@ type VocabCardRowProps = {
   onStartEdit: () => void
   onCancel: () => void
   onSave: (finnishWord: string, translation: string) => void
+  /** Set while words are being picked for deletion: a checkbox replaces the row buttons. */
+  selecting?: boolean
+  selected?: boolean
+  onToggleSelected?: () => void
+  /** A delete or another change is running, so no row may start one. */
+  deleteLocked?: boolean
+  deleting?: boolean
+  onDelete: () => void
 }
 
 function statusClassName(status: VocabStatus): string {
@@ -46,6 +54,12 @@ export function VocabCardRow({
   onStartEdit,
   onCancel,
   onSave,
+  selecting = false,
+  selected = false,
+  onToggleSelected,
+  deleteLocked = false,
+  deleting = false,
+  onDelete,
 }: VocabCardRowProps) {
   const [draftWord, setDraftWord] = useState(item.finnish_word)
   const [draftMeaning, setDraftMeaning] = useState(item.translation)
@@ -133,10 +147,31 @@ export function VocabCardRow({
     )
   }
 
+  const checkboxId = `select-word-${item.id}`
+
   return (
     <tr className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
+      {selecting ? (
+        <td className="py-3 pr-2">
+          <input
+            id={checkboxId}
+            type="checkbox"
+            className="block size-5 accent-[var(--color-accent)] dark:accent-[var(--color-accent-dark)]"
+            aria-label={`Chọn từ ${item.finnish_word}`}
+            checked={selected}
+            disabled={deleteLocked}
+            onChange={onToggleSelected}
+          />
+        </td>
+      ) : null}
       <td className="max-w-0 py-3 pr-3 wrap-anywhere text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-        {item.finnish_word}
+        {selecting ? (
+          <label htmlFor={checkboxId} className="block cursor-pointer">
+            {item.finnish_word}
+          </label>
+        ) : (
+          item.finnish_word
+        )}
         {showStatus && item.status ? (
           <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
             {item.status}
@@ -153,19 +188,32 @@ export function VocabCardRow({
       ) : showStatus ? (
         <td className="hidden py-3 pr-3 sm:table-cell" />
       ) : null}
-      <td className="py-3 text-right whitespace-nowrap">
-        <Button
-          ref={editButtonRef}
-          type="button"
-          variant="secondary"
-          className="px-3 py-1.5"
-          disabled={editLocked}
-          aria-label={`Sửa thẻ ${item.finnish_word}`}
-          onClick={handleStartEdit}
-        >
-          Sửa
-        </Button>
-      </td>
+      {selecting ? null : (
+        <td className="py-3 text-right whitespace-nowrap">
+          <Button
+            ref={editButtonRef}
+            type="button"
+            variant="secondary"
+            className="px-2.5!"
+            disabled={editLocked}
+            aria-label={`Sửa thẻ ${item.finnish_word}`}
+            onClick={handleStartEdit}
+          >
+            Sửa
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            className="ml-1 px-2.5! text-[var(--color-danger)]! dark:text-[var(--color-danger-dark)]!"
+            loading={deleting}
+            disabled={deleteLocked}
+            aria-label={`Xóa từ ${item.finnish_word}`}
+            onClick={onDelete}
+          >
+            Xóa
+          </Button>
+        </td>
+      )}
     </tr>
   )
 }

@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, buttonPrimaryClassName, buttonSecondaryClassName } from '../components/Button'
 import { DeckHeader } from '../components/DeckHeader'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { VocabCardRow } from '../components/VocabCardRow'
+import { VocabSelectionBar } from '../components/VocabSelectionBar'
 import { backLinkBlockClassName } from '../components/linkClasses'
 import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
+import { deleteVocabCards, vocabDeleteConfirmMessage } from '../lib/vocabCardDelete'
 import { updateVocabCard } from '../lib/vocabCardEdit'
 import { GRADUATED_INTERVAL_DAYS, isDeckGraduated, isGraduated } from '../lib/wordLevels'
 import type { Deck } from '../types/database'
@@ -77,6 +79,20 @@ export function DeckDetailPage() {
   const [editingWordId, setEditingWordId] = useState<string | null>(null)
   const [savingWord, setSavingWord] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set())
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteNotice, setDeleteNotice] = useState('')
+  const selectButtonRef = useRef<HTMLButtonElement>(null)
+  const refocusSelectButtonRef = useRef(false)
+
+  // The button someone pressed is gone after a delete or «Hủy»; wait until this one can take focus.
+  useEffect(() => {
+    if (!refocusSelectButtonRef.current || selecting || deletingIds.size > 0) return
+    refocusSelectButtonRef.current = false
+    selectButtonRef.current?.focus({ preventScroll: true })
+  }, [selecting, deletingIds])
 
   useEffect(() => {
     let cancelled = false
@@ -138,6 +154,10 @@ export function DeckDetailPage() {
       setProgressRows(progress)
       setWords(wordsWithProgress(vocabItems, progress))
       setActionError(null)
+      setSelecting(false)
+      setSelectedIds(new Set())
+      setDeleteError(null)
+      setDeleteNotice('')
       setStatus('ready')
     }
 
@@ -148,7 +168,7 @@ export function DeckDetailPage() {
   }, [id])
 
   async function handleResetDeck() {
-    if (!id || resetting) return
+    if (!id || resetting || deletingIds.size > 0) return
 
     const ok = window.confirm(
       'Học lại từ đầu sẽ xóa toàn bộ tiến độ ôn tập của deck này (bao gồm số lần đã ôn). Từ vựng trong deck vẫn giữ nguyên. Không thể hoàn tác. Tiếp tục?',
@@ -240,6 +260,49 @@ export function DeckDetailPage() {
     setSavingWord(false)
   }
 
+  function stopSelecting() {
+    setSelecting(false)
+    setSelectedIds(new Set())
+    setDeleteError(null)
+    refocusSelectButtonRef.current = true
+  }
+
+  function toggleSelected(vocabItemId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(vocabItemId)) next.add(vocabItemId)
+      return next
+    })
+  }
+
+  async function handleDeleteWords(vocabItemIds: string[]) {
+    if (!id || !deck || resetting || deletingIds.size > 0 || vocabItemIds.length === 0) return
+
+    const names = words.filter((word) => vocabItemIds.includes(word.id)).map((word) => word.finnish_word)
+    if (!window.confirm(vocabDeleteConfirmMessage(names, deck.visibility === 'public'))) return
+
+    setDeletingIds(new Set(vocabItemIds))
+    setDeleteError(null)
+    setDeleteNotice('')
+
+    const { deletedIds, error } = await deleteVocabCards(supabase, { deckId: id, vocabItemIds })
+
+    const deleted = new Set(deletedIds)
+    setWords((prev) => prev.filter((word) => !deleted.has(word.id)))
+    setProgressRows((prev) => prev.filter((row) => !deleted.has(row.vocab_item_id)))
+    // What could not be deleted stays selected, ready for another try.
+    setSelectedIds((prev) => new Set([...prev].filter((wordId) => !deleted.has(wordId))))
+    setDeletingIds(new Set())
+    setDeleteError(error)
+    if (deletedIds.length > 0) {
+      setDeleteNotice(`Đã xóa ${deletedIds.length} từ.`)
+      if (!error) {
+        setSelecting(false)
+        refocusSelectButtonRef.current = true
+      }
+    }
+  }
+
   if (status === 'loading') {
     return (
       <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
@@ -321,6 +384,8 @@ export function DeckDetailPage() {
       .map((p) => localIsoDateFromTimestamp(p.last_reviewed_at as string)),
   )
   const estimatedDaysStudied = reviewedDates.size
+  const deleting = deletingIds.size > 0
+  const busy = editingWordId !== null || deleting || resetting
 
   const summaryStats: { label: string; value: number; success?: boolean }[] = [
     { label: 'Tổng số từ', value: totalWords },
@@ -366,7 +431,7 @@ export function DeckDetailPage() {
                 type="button"
                 variant="secondary"
                 loading={resetting}
-                disabled={resetting}
+                disabled={resetting || deleting}
                 onClick={() => void handleResetDeck()}
               >
                 {resetting ? 'Đang xóa tiến độ…' : 'Học lại từ đầu'}
@@ -413,6 +478,52 @@ export function DeckDetailPage() {
             <p className="mb-4 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
               Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: lần ôn tiếp theo cách từ {GRADUATED_INTERVAL_DAYS} ngày trở lên. Nếu quên thì từ quay về học.
             </p>
+            <p className="sr-only" role="status">
+              {deleteNotice}
+            </p>
+            {words.length > 0 ? (
+              // Stays in view in a long deck while there is a selection or an error to act on.
+              <div
+                className={`mb-3 space-y-2 py-2 ${
+                  selecting || deleteError
+                    ? 'sticky top-0 z-10 bg-[var(--color-bg)] dark:bg-[var(--color-bg-dark)]'
+                    : ''
+                }`}
+              >
+                {selecting ? (
+                  <VocabSelectionBar
+                    selectedCount={selectedIds.size}
+                    totalCount={words.length}
+                    deleting={deleting}
+                    onSelectAll={() => setSelectedIds(new Set(words.map((word) => word.id)))}
+                    onClear={() => setSelectedIds(new Set())}
+                    onDelete={() => void handleDeleteWords([...selectedIds])}
+                    onCancel={stopSelecting}
+                  />
+                ) : (
+                  <div className="flex justify-end">
+                    <Button
+                      ref={selectButtonRef}
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setDeleteError(null)
+                        setDeleteNotice('')
+                        setSelecting(true)
+                      }}
+                    >
+                      Chọn để xóa
+                    </Button>
+                  </div>
+                )}
+                {deleteError ? (
+                  <p role="alert" className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+                    {deleteError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {words.length === 0 ? (
               <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                 Deck này chưa có từ vựng.
@@ -422,6 +533,11 @@ export function DeckDetailPage() {
                 <caption className="sr-only">{`Danh sách từ vựng của deck ${deck.name}`}</caption>
                 <thead>
                   <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
+                    {selecting ? (
+                      <th scope="col" className="w-9 py-2">
+                        <span className="sr-only">Chọn</span>
+                      </th>
+                    ) : null}
                     <th
                       scope="col"
                       className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
@@ -440,9 +556,11 @@ export function DeckDetailPage() {
                     >
                       Trạng thái
                     </th>
-                    <th scope="col" className="w-[4.5rem] py-2 text-right text-xs font-normal">
-                      <span className="sr-only">Sửa thẻ</span>
-                    </th>
+                    {selecting ? null : (
+                      <th scope="col" className="w-[6.5rem] py-2 text-right text-xs font-normal">
+                        <span className="sr-only">Sửa hoặc xóa thẻ</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -454,7 +572,13 @@ export function DeckDetailPage() {
                       editing={editingWordId === item.id}
                       saving={savingWord && editingWordId === item.id}
                       saveError={editingWordId === item.id ? editError : null}
-                      editLocked={editingWordId !== null && editingWordId !== item.id}
+                      editLocked={deleting || (editingWordId !== null && editingWordId !== item.id)}
+                      selecting={selecting}
+                      selected={selectedIds.has(item.id)}
+                      onToggleSelected={() => toggleSelected(item.id)}
+                      deleteLocked={busy}
+                      deleting={deletingIds.has(item.id)}
+                      onDelete={() => void handleDeleteWords([item.id])}
                       onStartEdit={() => {
                         setEditError(null)
                         setEditingWordId(item.id)
