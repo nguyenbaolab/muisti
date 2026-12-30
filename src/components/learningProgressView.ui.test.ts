@@ -86,6 +86,10 @@ describe('LearningProgressView', () => {
     assert.match(html, /cách từ 21(<!-- -->| )+ngày trở lên/)
     assert.match(html, /trong 14(<!-- -->| )+ngày\s+gần nhất/)
     assert.match(html, /Anki/)
+    // The two other reasons for having no date, in the words the deck rows use.
+    const text = html.replaceAll('<!-- -->', '')
+    assert.match(text, /“Không\s+học trong 14 ngày qua”/)
+    assert.match(text, /“Không có từ mới trong 14 ngày qua”/)
   })
 
   it('rounds the chart axis to numbers whose half is round too', () => {

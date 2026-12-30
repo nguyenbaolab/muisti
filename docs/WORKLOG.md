@@ -10,7 +10,7 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 - «Đã nhớ» (7 days or more) added between «Đã học» and «Đã thuộc»; «Đã thuộc» moved from 30 to 21 days everywhere, through `src/lib/wordLevels.ts`.
 - «Tiến độ học» shows the three levels per deck, three expected dates and an explanation in Vietnamese. No database change.
-- Tests: `wordLevels`, `deckSimulation`, `learningProgress`, `learningProgressView.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
+- Tests: `wordLevels`, `deckSimulation`, `learningProgress`, `learningProgressView.ui`, `reviewExtra.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
 
 ---
 

@@ -10,7 +10,7 @@ import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
 import { updateVocabCard } from '../lib/vocabCardEdit'
-import { isDeckGraduated, isGraduated } from '../lib/wordLevels'
+import { GRADUATED_INTERVAL_DAYS, isDeckGraduated, isGraduated } from '../lib/wordLevels'
 import type { Deck } from '../types/database'
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'error' | 'ready'
@@ -386,7 +386,7 @@ export function DeckDetailPage() {
       ) : null}
       {deckGraduated ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Chúc mừng! Bạn đã tốt nghiệp toàn bộ deck này. Mọi từ đều đã thuộc lâu dài.
+          Chúc mừng! Bạn đã tốt nghiệp toàn bộ deck này. Mọi từ đều đã thuộc.
         </p>
       ) : null}
       {actionError ? (
@@ -411,7 +411,7 @@ export function DeckDetailPage() {
         {activeTab === 'words' ? (
           <>
             <p className="mb-4 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-              Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: nhớ chắc, được ôn thưa. Nếu sai lại thì từ quay về học.
+              Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: lần ôn tiếp theo cách từ {GRADUATED_INTERVAL_DAYS} ngày trở lên. Nếu quên thì từ quay về học.
             </p>
             {words.length === 0 ? (
               <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">

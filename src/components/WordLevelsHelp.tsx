@@ -54,6 +54,12 @@ export function WordLevelsHelp() {
           Deck cần ít nhất {FORECAST_MIN_DATA_DAYS} ngày dữ liệu thì mới có ngày. Đây chỉ là ước
           lượng.
         </p>
+        <p>
+          Nếu {FORECAST_WINDOW_DAYS} ngày qua bạn không học deck, app không đưa ra ngày mà ghi “Không
+          học trong {FORECAST_WINDOW_DAYS} ngày qua”. Nếu deck còn từ chưa học mà trong thời gian đó
+          không có từ mới nào, app ghi “Không có từ mới trong {FORECAST_WINDOW_DAYS} ngày qua”. Mục
+          đã đạt vẫn ghi “Đã xong”.
+        </p>
         <p className={muted}>
           Mốc {GRADUATED_INTERVAL_DAYS} ngày là quy ước (giống mức “mature” của Anki), không bảo đảm
           bạn sẽ nhớ từ đó mãi.
