@@ -4,6 +4,19 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Delete words from a deck
+**Date:** 2026-12-30
+**Status:** Done
+
+- On `/decks/:id` each word has «Xóa» beside «Sửa», and «Chọn để xóa» picks many words to delete at once. Both ask first, naming the words (or how many), saying their learning progress goes too and cannot be restored, and, for a public deck, that other people lose them as well.
+- Only the deck owner sees the page, and the existing RLS policy already limits `DELETE` on `vocab_items` to the owner. A delete the database refuses returns 0 rows without an error, so only returned ids count as deleted; the rest stay on screen with a message.
+- Progress and generated exercises are removed by the existing cascades. Study log entries stay, with their word, meaning and deck. No database change.
+- Known limit: a word first studied today no longer counts toward today's new-word cap once deleted, so one more new word can be added that day. The new-word rule was not changed.
+- The deck header buttons now wrap on narrow screens instead of widening the page.
+- Tests: `vocabCardDelete`, `deckWordDelete.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## Study log: new words first, and practice today's new words
 **Date:** 2026-12-30
 **Status:** Done
