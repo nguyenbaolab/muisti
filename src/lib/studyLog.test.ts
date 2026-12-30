@@ -443,3 +443,111 @@ describe('free file practice stays out of the log', () => {
     )
   })
 })
+
+describe('new words of today', () => {
+  /** In-memory study_log with the table's one-row-per-card-per-day rule, for one signed-in user. */
+  function memoryLog(seed: StudyLogEntry[] = []) {
+    const rows = [...seed]
+    let now = new Date('2026-12-19T10:00:00Z')
+    const client = {
+      auth: {
+        async getUser() {
+          return { data: { user: { id: ME } }, error: null }
+        },
+      },
+      from() {
+        const filters: [string, unknown][] = []
+        const builder = {
+          async upsert(row: { vocab_item_id: string; label: StudyLogEntry['label'] }) {
+            const date = createStudyLog(client, { now: () => now }).today()
+            const exists = rows.some(
+              (r) => r.user_id === ME && r.vocab_item_id === row.vocab_item_id && r.log_date === date,
+            )
+            if (!exists) {
+              rows.push(
+                entry({
+                  id: `e${rows.length}`,
+                  vocab_item_id: row.vocab_item_id,
+                  finnish_word: `word-${row.vocab_item_id.slice(0, 1)}`,
+                  label: row.label,
+                  log_date: date,
+                }),
+              )
+            }
+            return { error: null }
+          },
+          select: () => builder,
+          eq(key: string, value: unknown) {
+            filters.push([key, value])
+            return builder
+          },
+          order: () => builder,
+          range: () => builder,
+          then(resolve: (value: Result) => void) {
+            resolve({
+              data: rows.filter((r) =>
+                filters.every(([key, value]) => (r as unknown as Record<string, unknown>)[key] === value),
+              ),
+              error: null,
+            })
+          },
+        }
+        return builder
+      },
+    } as unknown as StudyLogClient
+    const log = createStudyLog(client, { now: () => now })
+    const words = async (date = log.today()) =>
+      (await log.listOwnNewPracticeLines(date)).map((line) => line.finnishWord)
+    return { log, words, setNow: (iso: string) => (now = new Date(iso)) }
+  }
+
+  it('gathers new words from every deck and leaves reviews out', async () => {
+    const { words } = memoryLog([
+      entry({ id: 'a', finnish_word: 'talo', translation: 'house', deck_id: 'd1' }),
+      entry({ id: 'b', finnish_word: 'kissa', translation: 'cat', deck_id: 'd2' }),
+      entry({ id: 'c', finnish_word: 'kirja', translation: 'book', label: 'review' }),
+    ])
+    assert.deepEqual(await words(), ['talo', 'kissa'])
+  })
+
+  it('keeps a new word that is reviewed again the same day', async () => {
+    const { log, words, setNow } = memoryLog()
+    await log.logCard(UUID_A, 'new')
+    setNow('2026-12-19T15:00:00Z')
+    await log.logCard(UUID_A, 'review')
+    assert.deepEqual(await words(), ['word-1'])
+
+    // The next day the same card is only a review.
+    setNow('2026-12-20T10:00:00Z')
+    await log.logCard(UUID_A, 'review')
+    assert.deepEqual(await words(), [])
+  })
+
+  it('is empty when nothing was learned for the first time', async () => {
+    const { words } = memoryLog([
+      entry({ id: 'a', label: 'review' }),
+      entry({ id: 'b', log_date: '2026-12-18' }),
+    ])
+    assert.deepEqual(await words(), [])
+  })
+
+  it('starts over at Helsinki midnight', async () => {
+    const { log, words, setNow } = memoryLog()
+    setNow('2026-12-19T21:59:00Z')
+    await log.logCard(UUID_A, 'new')
+    assert.deepEqual(await words(), ['word-1'])
+    setNow('2026-12-19T22:00:00Z')
+    assert.equal(log.today(), '2026-12-20')
+    assert.deepEqual(await words(), [])
+    await log.logCard(UUID_B, 'new')
+    assert.deepEqual(await words(), ['word-2'])
+  })
+
+  it('never includes another user\'s new words', async () => {
+    const { words } = memoryLog([
+      entry({ id: 'mine', finnish_word: 'talo' }),
+      entry({ id: 'theirs', user_id: UUID_B, finnish_word: 'muu', translation: 'other' }),
+    ])
+    assert.deepEqual(await words(), ['talo'])
+  })
+})

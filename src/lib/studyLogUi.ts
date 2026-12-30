@@ -168,7 +168,10 @@ export function entriesAfterFilterOrDateChange(): StudyLogEntry[] {
   return []
 }
 
-/** Table filters on /log: deck, new/review label, and word/meaning search. */
+/**
+ * Table filters on /log: deck, word type (label; null = every word), and word/meaning search.
+ * The word type is a view the user switches between, so it starts on new words.
+ */
 export type StudyLogTableFilters = {
   deckKey: string | null
   label: StudyLogLabel | null
@@ -176,7 +179,7 @@ export type StudyLogTableFilters = {
 }
 
 export function defaultStudyLogTableFilters(): StudyLogTableFilters {
-  return { deckKey: null, label: null, query: '' }
+  return { deckKey: null, label: 'new', query: '' }
 }
 
 /** Stable deck identity for filter buttons. Falls back to the snapshot name if deck_id is missing. */
@@ -197,8 +200,9 @@ export function studyLogDeckOptions(
     .sort((a, b) => a.name.localeCompare(b.name, 'fi'))
 }
 
+/** Deck or search narrowing. The word-type view is not counted: «Bỏ lọc» leaves it alone. */
 export function hasActiveStudyLogTableFilters(filters: StudyLogTableFilters): boolean {
-  return Boolean(filters.deckKey || filters.label || filters.query.trim())
+  return Boolean(filters.deckKey || filters.query.trim())
 }
 
 /**
@@ -237,14 +241,24 @@ export function studyLogEntriesSummary(entries: StudyLogEntry[]): {
   return { word_count: entries.length, new_count, review_count }
 }
 
+/** Why the table is empty. `matchingCount` is the rows left by deck and search, any word type. */
 export function studyLogTableEmptyMessage(options: {
   unfilteredCount: number
-  filteredCount: number
+  matchingCount: number
+  label: StudyLogLabel | null
   filtersActive: boolean
 }): string {
   if (options.unfilteredCount === 0) return 'Ngày này chưa có từ nào trong nhật ký.'
-  if (options.filteredCount === 0 && options.filtersActive) {
+  if (options.matchingCount === 0 || options.label === null) {
     return 'Không có từ nào khớp với bộ lọc.'
   }
-  return 'Ngày này chưa có từ nào trong nhật ký.'
+  const words = options.label === 'new' ? 'từ mới' : 'từ ôn lại'
+  return options.filtersActive
+    ? `Không có ${words} nào khớp với bộ lọc.`
+    : `Ngày này không có ${words}.`
+}
+
+/** The today-only button for new words. `count` is null while it is unknown. */
+export function newWordsPracticeButtonLabel(count: number | null): string {
+  return count === null ? 'Luyện từ mới hôm nay' : `Luyện từ mới hôm nay (${count})`
 }

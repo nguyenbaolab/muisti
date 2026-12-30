@@ -100,6 +100,7 @@ export function FilePracticePage() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [fromStudyLog, setFromStudyLog] = useState(Boolean(initialPreset))
   const [logDate, setLogDate] = useState<string | null>(initialPreset?.date ?? null)
+  const [logNewOnly, setLogNewOnly] = useState(Boolean(initialPreset?.newOnly))
   const [parseErrors, setParseErrors] = useState<ParseError[]>([])
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [validLines, setValidLines] = useState<ValidLine[]>(initialPreset?.lines ?? [])
@@ -362,6 +363,7 @@ export function FilePracticePage() {
     appliedPresetKeyRef.current = nextKey
     setFromStudyLog(true)
     setLogDate(preset.date)
+    setLogNewOnly(Boolean(preset.newOnly))
     setValidLines(preset.lines)
     setChosenCount(preset.lines.length)
     setFileName(null)
@@ -497,7 +499,7 @@ export function FilePracticePage() {
         <h1>Luyện file tự do</h1>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
           {fromStudyLog && logDate
-            ? filePracticeLogCaption(logDate, today, validLines.length)
+            ? filePracticeLogCaption(logDate, today, validLines.length, logNewOnly)
             : `${fileName ? `File: ${fileName}` : 'File đã tải'} — ${validLines.length} từ hợp lệ. Không ghi database.`}
         </p>
 

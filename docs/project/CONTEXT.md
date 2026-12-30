@@ -56,9 +56,9 @@ src/
     deckLabels.ts       # languageLabel / visibilityLabel / sharerNameFromEmail
     useTheme.ts         # override | system; chỉ ghi localStorage khi toggle (KI-012 Closed)
     generateExercise.ts # SPA → POST /api/generate-exercise (Bearer access_token); exclude_ids tùy chọn (tối đa 50); parse content; map lỗi Worker
-    studyLog.ts         # study log data layer (task 057): today, listDays, listEntries, listUsers, listOwnPracticeLines
+    studyLog.ts         # study log data layer (task 057): today, listDays, listEntries, listUsers, listOwnPracticeLines, listOwnNewPracticeLines
     studyLogService.ts  # app-wide studyLog bound to supabase
-    studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice-today button, VocabTable mapping, all-users learner label
+    studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice buttons (day and new words), table filters (word type defaults to new), VocabTable mapping, all-users learner label
     filePracticePreset.ts # location.state preset so /practice-file can start from one Helsinki day's own log without importing studyLog
     helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log; day arithmetic and Monday of a week
     newWords.ts         # pure rule for adding words (slot < 7 days, 7 a day, none over 20 due)
@@ -80,7 +80,7 @@ src/
     DeckDetailPage.tsx  # /decks/:id järvi; owner: ôn + Luyện tập + Ôn thêm + Sửa + «Học lại từ đầu» khi isDeckGraduated; Tabs Từ vựng/Tổng kết; sửa thẻ tại chỗ
     ReviewPage.tsx      # ôn SRS + extraMode; AppLayout + max-w-xl; MCQ hai chiều (askMode+mcqDirection); HUD; queue debt/reinsert qua lib/session; wrongCount đóng băng sau persist 1 lần; done + Ôn tiếp khi còn due
     FilePracticePage.tsx # `/practice-file` — luyện file tạm; AppLayout + max-w-xl; parseDeckFile + session.ts; MCQ hai chiều + HUD; không Supabase/SRS; loads a study-log preset for the chosen Helsinki day via location.state
-    StudyLogPage.tsx    # `/log` — nhật ký học: lọc người, chọn ngày, số từ + VocabTable (deck + new/review); nút luyện từ của mình cho ngày đang chọn (hôm nay hoặc ngày cũ)
+    StudyLogPage.tsx    # `/log` — nhật ký học: lọc người, chọn ngày, word-type switch with counts (new by default) + VocabTable (deck + new/review); practice buttons for the caller's own words: the selected day, and today's new words
   types/
     database.ts         # Deck, VocabItem, UserVocabProgress, ReviewQueueItem, Profile (+is_admin/quota), GeneratedExercise (content typed), ExerciseQuotaUsage, FillBlankContent/McqContent
     jsdom.d.ts          # test-only JSDOM types; excluded from tsconfig.app.json
@@ -130,7 +130,7 @@ schema.sql v0.4.0 (2026-09-28): profiles (+ is_admin, is_super_admin, daily_exer
 - `/review/:deckId/extra` — cùng `ReviewPage`, `extraMode` (`useMatch`); owner check + scope deck như `/review/:deckId`; **không** enroll; fetch từ đang học chưa đến hạn; **không** ghi progress; trong `AppLayout`
 - `/practice/:deckId` — `PracticePage` Level 2; trong `AppLayout` (form `max-w-xl`); chỉ owner; lọc `interval_days >= 3`, ưu tiên tổng `times_shown` thấp, cap `PRACTICE_SESSION_LIMIT` (20); nợ 3/2/1 + loại câu qua `practiceSession.ts`; gọi Worker; **không** ghi SRS
 - `/practice-file` — `FilePracticePage`; trong `AppLayout` (form `max-w-xl`); upload file + session `lib/session` + `parseDeckFile`; **không** Supabase/SRS; vào từ Decks (nút success). Từ `/log` có thể nạp sẵn từ của chính user cho ngày Helsinki đang chọn qua `location.state` (`filePracticePreset`); vẫn không ghi log.
-- `/log` — `StudyLogPage`; trong `AppLayout`; mặc định log của mình; lọc tất cả hoặc một user; chọn ngày (Helsinki); số từ + `VocabTable` (từ, nghĩa, deck, nhãn new/review); nút luyện khi ngày đang chọn có từ của chính user (hôm nay: «Luyện từ hôm nay»; ngày cũ: «Luyện từ ngày YYYY-MM-DD»). Lọc «Tất cả» hay người khác vẫn chỉ luyện từ của mình.
+- `/log` — `StudyLogPage`; trong `AppLayout`; mặc định log của mình; lọc tất cả hoặc một user; chọn ngày (Helsinki); `VocabTable` (từ, nghĩa, deck, nhãn new/review); nút luyện khi ngày đang chọn có từ của chính user (hôm nay: «Luyện từ hôm nay»; ngày cũ: «Luyện từ ngày YYYY-MM-DD»). Lọc «Tất cả» hay người khác vẫn chỉ luyện từ của mình. A word-type switch with counts, «Từ mới» (default) / «Tất cả» / «Ôn lại», combines with the deck chips and search. «Luyện từ mới hôm nay (N)» is always shown: the caller's own `new` entries of the Helsinki day across all decks, unaffected by the on-screen filters, disabled with a reason when N is 0.
 - Layout session: `AppLayout` bọc `/`, `/decks*`, `/admin` (qua `AdminRoute`), `/review`, `/review/:deckId`, `/review/:deckId/extra`, `/practice/:deckId`, `/practice-file`, `/log`. Header: Muisti → `/`, Decks, Ôn tập → `/review`, Nhật ký → `/log`, link **Admin** → `/admin` chỉ khi `profiles.is_admin` (fetch 1 lần lúc mount AppLayout), `ThemeToggle`, Đăng xuất. Không hiện email.
 - Session: `getSession` + `onAuthStateChange` trong `App.tsx`; lần đầu hiện `Loading...`
 - Chi tiết UI nghiệp vụ ở `REQUIREMENTS.md`.
