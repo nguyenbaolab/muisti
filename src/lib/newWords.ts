@@ -4,18 +4,24 @@ import { helsinkiDayStart, helsinkiIsoDate } from './helsinkiDate'
  * When new words are added to a deck. Used by the review session (enrollNewWords), the
  * forecast on the home page and the simulation script, so all three follow the same rule.
  *
- * The three numbers are starting values, not measured ones. The daily cap is 7 rather than 10
+ * The numbers are starting values, not measured ones. The default daily cap is 7 rather than 10
  * so that a learner who skips days and then clears everything stays at about 60 words a day.
+ * Each learner can change the cap for each of their decks (dailyNewWords.ts).
  */
 
 /** A started word holds one of the deck's active-pool slots while its interval is below this. */
 export const NEW_WORD_SLOT_INTERVAL_DAYS = 7
 
-/** After a deck's first batch: at most this many new words per deck per Helsinki day. */
-export const MAX_NEW_WORDS_PER_DAY = 7
+/**
+ * After a deck's first batch: at most this many new words per deck per Helsinki day, unless the
+ * learner chose another number between MIN and MAX. Matches the CHECK in schema.sql.
+ */
+export const NEW_WORDS_PER_DAY_DEFAULT = 7
+export const NEW_WORDS_PER_DAY_MIN = 1
+export const NEW_WORDS_PER_DAY_MAX = 20
 
 /** No new words while more than this many words of the deck are due and not yet reviewed. */
-export const NEW_WORD_DUE_BACKLOG_LIMIT = 20
+export const NEW_WORD_DUE_BACKLOG_LIMIT = 30
 
 export type NewWordCounts = {
   /** decks.active_pool_size */
@@ -28,6 +34,8 @@ export type NewWordCounts = {
   dueCount: number
   /** Words that already count against today's allowance. */
   newToday: number
+  /** The daily cap in force today. */
+  perDay: number
 }
 
 /**
@@ -38,8 +46,26 @@ export function planNewWords(counts: NewWordCounts): number {
   if (counts.startedCount === 0) return counts.poolSize
   if (counts.dueCount > NEW_WORD_DUE_BACKLOG_LIMIT) return 0
   const freeSlots = counts.poolSize - counts.slotCount
-  const leftToday = MAX_NEW_WORDS_PER_DAY - counts.newToday
+  const leftToday = counts.perDay - counts.newToday
   return Math.max(0, Math.min(freeSlots, leftToday))
+}
+
+export type NewWordBlock =
+  | { kind: 'backlog'; dueCount: number }
+  | { kind: 'pool'; poolSize: number; freeSlots: number }
+
+/**
+ * What keeps planNewWords below the day's allowance, if anything does, so the app can say so.
+ * Null when the allowance is simply used up, no word is left to start, or it is the first batch.
+ */
+export function newWordBlock(counts: NewWordCounts, notStarted: number): NewWordBlock | null {
+  if (counts.startedCount === 0 || notStarted <= 0) return null
+  if (counts.dueCount > NEW_WORD_DUE_BACKLOG_LIMIT) {
+    return { kind: 'backlog', dueCount: counts.dueCount }
+  }
+  const freeSlots = Math.max(0, counts.poolSize - counts.slotCount)
+  const wanted = Math.min(counts.perDay - counts.newToday, notStarted)
+  return freeSlots < wanted ? { kind: 'pool', poolSize: counts.poolSize, freeSlots } : null
 }
 
 export type NewWordProgressRow = {
@@ -86,28 +112,38 @@ export function isNewToday(row: NewWordProgressRow, days: NewWordDays): boolean 
   return helsinkiIsoDate(new Date(row.last_reviewed_at)) === days.helsinkiToday
 }
 
-/** planNewWords for the progress rows of one user in one deck. */
-export function newWordsToAdd(
+export type NewWordOptions = {
+  poolSize: number
+  /** The daily cap in force today. */
+  perDay: number
+  /** Device calendar date, for what is due. */
+  localToday: string
+  now: Date
+  /** Words with a 'new' study log entry for this Helsinki day. */
+  loggedNewIds?: string[]
+}
+
+/** The counts of one user's progress rows in one deck. */
+export function countNewWords(
   rows: NewWordProgressRow[],
-  options: {
-    poolSize: number
-    /** Device calendar date, for what is due. */
-    localToday: string
-    now: Date
-    /** Words with a 'new' study log entry for this Helsinki day. */
-    loggedNewIds?: string[]
-  },
-): number {
+  options: NewWordOptions,
+): NewWordCounts {
   const days = newWordDays(options.now)
   const newToday = new Set(options.loggedNewIds)
   for (const row of rows) {
     if (isNewToday(row, days)) newToday.add(row.vocab_item_id)
   }
-  return planNewWords({
+  return {
     poolSize: options.poolSize,
+    perDay: options.perDay,
     startedCount: rows.length,
     slotCount: rows.filter((row) => row.interval_days < NEW_WORD_SLOT_INTERVAL_DAYS).length,
     dueCount: rows.filter((row) => row.due_date <= options.localToday).length,
     newToday: newToday.size,
-  })
+  }
+}
+
+/** planNewWords for the progress rows of one user in one deck. */
+export function newWordsToAdd(rows: NewWordProgressRow[], options: NewWordOptions): number {
+  return planNewWords(countNewWords(rows, options))
 }

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { after, afterEach, beforeEach, describe, it, mock } from 'node:test'
-import { enrollNewWords } from './enrollNewWords.ts'
+import { ENROLL_ERROR_COPY, enrollNewWords } from './enrollNewWords.ts'
 import { helsinkiIsoDate } from './helsinkiDate.ts'
 import { computeNextReview, todayLocalIsoDate } from './srs.ts'
 
@@ -27,7 +27,15 @@ type LogRow = {
   label: 'new' | 'review'
 }
 
-function fakeDb(options: { poolSize: number; learned: number; words?: number }) {
+type FakeOptions = {
+  poolSize: number
+  learned: number
+  words?: number
+  /** What my_new_word_limits answers for today; no saved row when not given. */
+  perDay?: number
+}
+
+function fakeDb(options: FakeOptions) {
   const words = Array.from({ length: options.words ?? 200 }, (_, i) => `word-${i}`)
   const progress = new Map<string, Progress>()
   for (const id of words.slice(0, options.learned)) {
@@ -41,11 +49,24 @@ function fakeDb(options: { poolSize: number; learned: number; words?: number }) 
     })
   }
   const log: LogRow[] = []
-  const state = { logError: false }
+  const state = {
+    logError: false,
+    perDay: options.perDay,
+    limitError: null as { code: string; message: string } | null,
+  }
   let listings = 0
   const tick = () => new Promise((resolve) => setImmediate(resolve))
 
   const client = {
+    async rpc() {
+      await tick()
+      if (state.limitError) return { data: null, error: state.limitError }
+      const rows =
+        state.perDay === undefined
+          ? []
+          : [{ deck_id: 'd1', today_words: state.perDay, next_words: state.perDay }]
+      return { data: rows, error: null }
+    },
     from(table: string) {
       const filters: [string, unknown][] = []
       const builder = {
@@ -129,7 +150,7 @@ function fakeDb(options: { poolSize: number; learned: number; words?: number }) 
   }
 
   const added = () => progress.size - options.learned
-  return { start, reviewDue, added, log, state }
+  return { start, reviewDue, added, log, state, progress }
 }
 
 const clock = (iso: string) => mock.timers.setTime(Date.parse(iso))
@@ -165,6 +186,98 @@ describe('sessions starting at the same moment', () => {
     const db = fakeDb({ poolSize: 30, learned: 0 })
     await Promise.all([db.start(), db.start()])
     assert.equal(db.added(), 30)
+  })
+})
+
+describe("the learner's own daily number", () => {
+  beforeEach(() => {
+    process.env.TZ = 'Europe/Helsinki'
+  })
+
+  for (const perDay of [1, 3, 12, 20]) {
+    it(`adds ${perDay} a day, also when tabs start at the same moment`, async () => {
+      const db = fakeDb({ poolSize: 30, learned: 5, perDay })
+      await Promise.all([db.start(), db.start()])
+      assert.equal(db.added(), perDay)
+      assert.deepEqual(await db.start(), { fatalError: null, enrolledCount: 0 })
+    })
+  }
+
+  it('adds the difference after a raise and nothing after a cut takes force', async () => {
+    const db = fakeDb({ poolSize: 30, learned: 5, perDay: 7 })
+    await db.start()
+    db.reviewDue(0)
+    db.state.perDay = 10
+    await db.start()
+    assert.equal(db.added(), 10)
+    db.state.perDay = 4
+    assert.equal((await db.start()).enrolledCount, 0)
+    assert.equal(db.added(), 10)
+  })
+
+  it('leaves the first batch of a new deck at the pool size', async () => {
+    const db = fakeDb({ poolSize: 30, learned: 0, perDay: 1 })
+    assert.deepEqual(await db.start(), { fatalError: null, enrolledCount: 30 })
+  })
+
+  it('says when the pool allows fewer words than the number', async () => {
+    const db = fakeDb({ poolSize: 10, learned: 5, perDay: 20 })
+    assert.deepEqual(await db.start(), {
+      fatalError: null,
+      enrolledCount: 10,
+      block: { kind: 'pool', poolSize: 10, freeSlots: 10 },
+    })
+    db.state.perDay = 20
+    assert.deepEqual((await db.start()).block, { kind: 'pool', poolSize: 10, freeSlots: 0 })
+  })
+
+  it('adds nothing rather than guessing when the number cannot be read', async () => {
+    const quiet = console.error
+    console.error = () => {}
+    try {
+      const db = fakeDb({ poolSize: 30, learned: 5, perDay: 1 })
+      db.state.limitError = { code: '57014', message: 'timeout' }
+      assert.equal((await db.start()).fatalError, ENROLL_ERROR_COPY)
+      assert.equal(db.added(), 0)
+    } finally {
+      console.error = quiet
+    }
+  })
+
+  it('uses 7 while the migration has not been run', async () => {
+    const db = fakeDb({ poolSize: 30, learned: 5 })
+    db.state.limitError = { code: 'PGRST202', message: 'Could not find the function' }
+    assert.deepEqual(await db.start(), { fatalError: null, enrolledCount: 7 })
+  })
+})
+
+describe('the due backlog', () => {
+  beforeEach(() => {
+    process.env.TZ = 'Europe/Helsinki'
+  })
+
+  function withDue(count: number) {
+    const db = fakeDb({ poolSize: 30, learned: count })
+    for (const row of db.progress.values()) row.due_date = '2027-01-01'
+    return db
+  }
+
+  it('still adds words at 30 due', async () => {
+    assert.deepEqual(await withDue(30).start(), { fatalError: null, enrolledCount: 7 })
+  })
+
+  it('adds none at 31 due and says why', async () => {
+    assert.deepEqual(await withDue(31).start(), {
+      fatalError: null,
+      enrolledCount: 0,
+      block: { kind: 'backlog', dueCount: 31 },
+    })
+  })
+
+  it('lets two tabs at 30 due add 7 between them', async () => {
+    const db = withDue(30)
+    await Promise.all([db.start(), db.start()])
+    assert.equal(db.added(), 7)
   })
 })
 

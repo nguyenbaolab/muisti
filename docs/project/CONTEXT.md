@@ -63,7 +63,8 @@ src/
     studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice buttons (day and new words), table filters (word type defaults to new), VocabTable mapping, all-users learner label
     filePracticePreset.ts # location.state preset so /practice-file can start from one Helsinki day's own log without importing studyLog
     helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log; day arithmetic and Monday of a week
-    newWords.ts         # pure rule for adding words (slot < 7 days, 7 a day, none over 20 due)
+    newWords.ts         # pure rule for adding words (slot < 7 days, the learner's daily number, none over 30 due) and why it is held back
+    dailyNewWords.ts    # reads (rpc my_new_word_limits) and saves (upsert deck_new_word_settings) each user's daily number per deck; UI copy for it
     enrollNewWords.ts   # reads progress + today's 'new' log entries, inserts what the rule allows in a fixed per-user order; used by ReviewPage
     wordLevels.ts       # the three word levels (7 / 21 days) and deck completion; the only place these thresholds live
     deckSimulation.ts   # plays a deck forward with the rule + srs.ts; used by the forecast and scripts/simulate-new-words.ts
@@ -110,6 +111,7 @@ supabase/
     20260916_009_profiles.sql               # profiles + trigger auth.users (applied)
     20260926_010_exercise_generation.sql    # Task 5 bước 1: is_admin/quota + exercise tables (applied)
     20260928_011_rls_and_super_admin.sql    # siết RLS profiles SELECT + is_super_admin + index generated_exercises (applied)
+    20261230_013_daily_new_words.sql  # deck_new_word_settings (per user + deck) + trigger + my_new_word_limits()
 
 schema.sql v0.4.0 (2026-09-28): profiles (+ is_admin, is_super_admin, daily_exercise_quota), decks, vocab_items, user_vocab_progress, exercise_quota_usage, generated_exercises; `public.is_admin()` + `public.is_super_admin()` SECURITY DEFINER; RLS profiles SELECT siết (own/admin/public-deck-owner), UPDATE chỉ super admin; index generated_exercises (vocab_item_id, exercise_type, times_shown).
 .env.example            # VITE_* Build; SUPABASE_URL/ANON_KEY + SERVICE_ROLE + ANTHROPIC Worker runtime
@@ -147,6 +149,7 @@ Hướng đã chốt (2026-09-14, cột pool 2026-09-16, profiles 2026-09-17):
 
 - `decks`: SELECT nếu `visibility = 'public'` hoặc `owner_id = auth.uid()`; INSERT/UPDATE/DELETE chỉ owner. Cột `active_pool_size` integer 10–30, default 20.
 - `vocab_items`: SELECT theo quyền SELECT của deck cha; INSERT/UPDATE/DELETE chỉ owner deck (client upload được)
+- `deck_new_word_settings` (migration 013): RLS own rows for SELECT / INSERT (visible deck only) / UPDATE; no DELETE; `previous_words_per_day` and `saved_at` are set by trigger
 - `user_vocab_progress`: RLS own-rows `user_id = auth.uid()` — không đổi cấu trúc cột
 - `profiles`: `id` = `auth.users.id`, `email`, `is_admin` (default false), `is_super_admin` (default false), `daily_exercise_quota` (default 10); SELECT siết — own row HOẶC `public.is_admin()` HOẶC owner của deck `visibility = 'public'`; UPDATE chỉ super admin qua `public.is_super_admin()` (cùng SECURITY DEFINER với `is_admin()` — tránh recursion RLS, 011). Trigger `on_auth_user_created` INSERT khi có user mới. **009 / 010 / 011 đã apply (owner, SQL Editor).**
 - `exercise_quota_usage`: PK `(user_id, usage_date)`; đếm lần sinh bài trong ngày; RLS own-rows SELECT/INSERT/UPDATE. Mục đích: enforce quota client/Function.

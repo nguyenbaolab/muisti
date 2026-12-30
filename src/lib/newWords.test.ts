@@ -2,9 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   isNewToday,
-  MAX_NEW_WORDS_PER_DAY,
+  countNewWords,
   NEW_WORD_DUE_BACKLOG_LIMIT,
   NEW_WORD_SLOT_INTERVAL_DAYS,
+  NEW_WORDS_PER_DAY_DEFAULT,
+  NEW_WORDS_PER_DAY_MAX,
+  NEW_WORDS_PER_DAY_MIN,
+  newWordBlock,
   newWordDays,
   newWordsToAdd,
   planNewWords,
@@ -35,14 +39,21 @@ function rows(count: number, overrides: Partial<NewWordProgressRow> = {}): NewWo
 }
 
 function add(progress: NewWordProgressRow[], poolSize = 20, loggedNewIds?: string[]): number {
-  return newWordsToAdd(progress, { poolSize, localToday: today, now, loggedNewIds })
+  return newWordsToAdd(progress, {
+    poolSize,
+    perDay: NEW_WORDS_PER_DAY_DEFAULT,
+    localToday: today,
+    now,
+    loggedNewIds,
+  })
 }
 
 describe('planNewWords', () => {
   it('uses the documented starting values', () => {
     assert.equal(NEW_WORD_SLOT_INTERVAL_DAYS, 7)
-    assert.equal(MAX_NEW_WORDS_PER_DAY, 7)
-    assert.equal(NEW_WORD_DUE_BACKLOG_LIMIT, 20)
+    assert.equal(NEW_WORDS_PER_DAY_DEFAULT, 7)
+    assert.deepEqual([NEW_WORDS_PER_DAY_MIN, NEW_WORDS_PER_DAY_MAX], [1, 20])
+    assert.equal(NEW_WORD_DUE_BACKLOG_LIMIT, 30)
   })
 
   it('fills the whole pool with the first batch, beyond the daily cap', () => {
@@ -54,7 +65,7 @@ describe('planNewWords', () => {
     assert.equal(add(rows(20, { interval_days: 6 })), 0)
     assert.equal(add([...rows(17, { interval_days: 6 }), ...rows(3, { interval_days: 7 })]), 3)
     // Under the old rule (interval below 30) these would all still hold a slot.
-    assert.equal(add(rows(20, { interval_days: 29 })), MAX_NEW_WORDS_PER_DAY)
+    assert.equal(add(rows(20, { interval_days: 29 })), NEW_WORDS_PER_DAY_DEFAULT)
   })
 
   it('adds at most 7 words a day after the first batch', () => {
@@ -76,19 +87,80 @@ describe('planNewWords', () => {
     assert.equal(add([...started, learnedNow], 30, logged), 4)
   })
 
-  it('adds nothing while more than 20 words are due', () => {
+  it('adds nothing while more than 30 words are due', () => {
     const due = { due_date: today }
-    assert.equal(add(rows(20, due)), 7)
-    assert.equal(add(rows(21, due)), 0)
-    assert.equal(add(rows(21, { due_date: '2026-12-01' })), 0)
-    assert.equal(add([...rows(20, due), ...rows(5, { due_date: '2026-12-31' })]), 7)
+    assert.equal(add(rows(30, due), 30), 7)
+    assert.equal(add(rows(31, due), 30), 0)
+    assert.equal(add(rows(31, { due_date: '2026-12-01' }), 30), 0)
+    assert.equal(add([...rows(30, due), ...rows(5, { due_date: '2026-12-31' })], 30), 7)
+  })
+
+  it("follows the learner's daily number, up or down", () => {
+    const counts = countNewWords(rows(5), { poolSize: 30, perDay: 7, localToday: today, now })
+    assert.equal(planNewWords(counts), 7)
+    for (const perDay of [1, 10, 20]) {
+      assert.equal(planNewWords({ ...counts, perDay }), perDay)
+    }
+    assert.equal(planNewWords({ ...counts, perDay: 10, newToday: 7 }), 3)
+    assert.equal(planNewWords({ ...counts, perDay: 3, newToday: 7 }), 0)
   })
 
   it('never returns a negative number when the pool was lowered', () => {
     assert.equal(
-      planNewWords({ poolSize: 10, startedCount: 25, slotCount: 25, dueCount: 0, newToday: 0 }),
+      planNewWords({
+        poolSize: 10,
+        startedCount: 25,
+        slotCount: 25,
+        dueCount: 0,
+        newToday: 0,
+        perDay: 7,
+      }),
       0,
     )
+  })
+})
+
+describe('newWordBlock', () => {
+  const counts = {
+    poolSize: 20,
+    startedCount: 30,
+    slotCount: 5,
+    dueCount: 0,
+    newToday: 0,
+    perDay: 7,
+  }
+
+  it('is silent when the number is not held back', () => {
+    assert.equal(newWordBlock(counts, 100), null)
+    // Today's allowance is used up: the pool being full then holds nothing back.
+    assert.equal(newWordBlock({ ...counts, newToday: 7, slotCount: 20 }, 100), null)
+    // Nothing left to start, and the first batch.
+    assert.equal(newWordBlock({ ...counts, slotCount: 20 }, 0), null)
+    assert.equal(newWordBlock({ ...counts, startedCount: 0, slotCount: 0 }, 100), null)
+    // Only as many words are left as there are free places.
+    assert.equal(newWordBlock({ ...counts, slotCount: 18 }, 2), null)
+  })
+
+  it('names the pool when it has fewer free places than the allowance', () => {
+    assert.deepEqual(newWordBlock({ ...counts, slotCount: 17 }, 100), {
+      kind: 'pool',
+      poolSize: 20,
+      freeSlots: 3,
+    })
+    // A pool lowered below the words in it has no places, not a negative number.
+    assert.deepEqual(newWordBlock({ ...counts, poolSize: 10, slotCount: 25 }, 100), {
+      kind: 'pool',
+      poolSize: 10,
+      freeSlots: 0,
+    })
+  })
+
+  it('names the backlog from 31 due words', () => {
+    assert.equal(newWordBlock({ ...counts, dueCount: 30 }, 100), null)
+    assert.deepEqual(newWordBlock({ ...counts, dueCount: 31 }, 100), {
+      kind: 'backlog',
+      dueCount: 31,
+    })
   })
 })
 

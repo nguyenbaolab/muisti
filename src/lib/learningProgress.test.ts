@@ -50,7 +50,7 @@ function progress(count: number, intervalDays: number, dueIn = 2): ProgressInput
   }))
 }
 
-const deck: DeckInput = { id: 'd', name: 'Ruoka', poolSize: 20, totalWords: 100 }
+const deck: DeckInput = { id: 'd', name: 'Ruoka', poolSize: 20, newPerDay: 7, totalWords: 100 }
 
 describe('calendar helpers', () => {
   it('counts days across months, years and a DST change', () => {
@@ -182,6 +182,24 @@ describe('forecast', () => {
       assert.fail('both should have a date')
     }
     assert.ok(weekly.allStarted.date > daily.allStarted.date)
+  })
+
+  it('dates the last new word sooner with more new words a day, later with fewer', () => {
+    const lastStart = (newPerDay: number) => {
+      const { allStarted } = deckProgress(
+        { ...deck, poolSize: 30, newPerDay },
+        progress(20, 8),
+        entries(fortnight),
+        today,
+      )
+      if (allStarted.kind !== 'date') assert.fail('should have a date')
+      return isoDayDiff(today, allStarted.date)
+    }
+    // 80 words left: at least 80 / number study days.
+    assert.ok(lastStart(1) >= 79)
+    assert.ok(lastStart(3) < lastStart(1))
+    assert.ok(lastStart(7) < lastStart(3))
+    assert.ok(lastStart(20) < lastStart(7))
   })
 
   it('says beyond the horizon when the pace is far too low', () => {

@@ -5,7 +5,8 @@ import { Input } from '../components/Input'
 import { backLinkClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
 import { enrollNewWords } from '../lib/enrollNewWords'
-import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
+import { newWordBlockMessage } from '../lib/dailyNewWords'
+import type { NewWordBlock } from '../lib/newWords'
 import { DECK_SESSION_LIMIT, MIX_SESSION_LIMIT } from '../lib/sessionLimits'
 import {
   advanceSession,
@@ -129,6 +130,7 @@ export function ReviewPage() {
   const [completedCards, setCompletedCards] = useState<SessionCard[]>([])
   const [sessionStartTime, setSessionStartTime] = useState<number | null>(null)
   const [enrolledCount, setEnrolledCount] = useState(0)
+  const [newWordsBlocked, setNewWordsBlocked] = useState<NewWordBlock | null>(null)
   const [remainingDue, setRemainingDue] = useState<number | null>(null)
   const [deckName, setDeckName] = useState<string | null>(null)
   const [ownerChecked, setOwnerChecked] = useState(() => !scopedDeckId)
@@ -246,6 +248,7 @@ export function ReviewPage() {
     setSessionStartTime(Date.now())
     setCompletedCards([])
     setEnrolledCount(0)
+    setNewWordsBlocked(null)
     setRemainingDue(null)
     setError(null)
     setCorrectAttempts(0)
@@ -304,6 +307,7 @@ export function ReviewPage() {
         return
       }
       setEnrolledCount(enroll.enrolledCount)
+      setNewWordsBlocked(enroll.block ?? null)
     }
 
     // Mix: all own due progress rows, no extra deck/visibility join.
@@ -652,7 +656,7 @@ export function ReviewPage() {
           {extraMode
             ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
             : scopedDeckId
-              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (tối đa ${MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu).`
+              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (sau đợt đầu, tối đa bằng số từ mới mỗi ngày của deck).`
               : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
         </p>
 
@@ -794,6 +798,11 @@ export function ReviewPage() {
                 ? 'Deck này chưa có từ nào đến hạn.'
                 : 'Quay lại sau khi có từ đến hạn.'}
             </div>
+            {newWordsBlocked ? (
+              <div className={`mt-2 text-sm ${mutedTextClassName}`}>
+                {newWordBlockMessage(newWordsBlocked, 'session')}
+              </div>
+            ) : null}
           </>
         )}
         <div className="mt-6 flex flex-wrap gap-4">
@@ -846,6 +855,11 @@ export function ReviewPage() {
         {scopedDeckId && enrolledCount > 0 && !extraMode ? (
           <div className={`mt-2 text-sm ${mutedTextClassName}`}>
             Có {enrolledCount} từ mới được thêm vào hôm nay.
+          </div>
+        ) : null}
+        {newWordsBlocked && !extraMode ? (
+          <div className={`mt-2 text-sm ${mutedTextClassName}`}>
+            {newWordBlockMessage(newWordsBlocked, 'session')}
           </div>
         ) : null}
         {extraMode ? (

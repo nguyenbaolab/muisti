@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { buttonPrimaryClassName, buttonSuccessClassName } from '../components/Button'
+import { DailyNewWordsControl } from '../components/DailyNewWordsControl'
 import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
+import {
+  DEFAULT_DAILY_NEW_WORDS,
+  loadDailyNewWords,
+  type DailyNewWords,
+} from '../lib/dailyNewWords'
 import { languageLabel, sharerNameFromEmail, visibilityLabel } from '../lib/deckLabels'
 import { supabase } from '../lib/supabase'
 import type { Deck, Profile } from '../types/database'
@@ -29,6 +35,9 @@ export function DecksPage() {
   const [userId, setUserId] = useState<string | null>(null)
   const [decks, setDecks] = useState<DeckListRow[]>([])
   const [emailByOwnerId, setEmailByOwnerId] = useState<Map<string, string>>(new Map())
+  // Null when they cannot be read: no control is better than one showing a wrong number.
+  const [dailyNewWords, setDailyNewWords] = useState<Map<string, DailyNewWords> | null>(null)
+  const [dailyNewWordsFailed, setDailyNewWordsFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -62,10 +71,13 @@ export function DecksPage() {
       setUserId(user.id)
 
       // Two queries: decks.owner_id FKs auth.users, not profiles — PostgREST cannot embed profiles(email).
-      const { data, error: fetchError } = await supabase
-        .from('decks')
-        .select('*, vocab_items(count)')
-        .order('created_at', { ascending: false })
+      const [{ data, error: fetchError }, daily] = await Promise.all([
+        supabase
+          .from('decks')
+          .select('*, vocab_items(count)')
+          .order('created_at', { ascending: false }),
+        loadDailyNewWords(supabase),
+      ])
 
       if (cancelled) return
 
@@ -96,6 +108,9 @@ export function DecksPage() {
 
       if (cancelled) return
 
+      if (daily.error) console.error('DecksPage: daily new words', daily.error)
+      setDailyNewWords(daily.error ? null : daily.limits)
+      setDailyNewWordsFailed(daily.error !== null)
       setDecks(deckRows)
       setEmailByOwnerId(emailMap)
       setLoading(false)
@@ -185,6 +200,11 @@ export function DecksPage() {
           {error}
         </p>
       ) : null}
+      {dailyNewWordsFailed ? (
+        <p role="alert" className="mt-4 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+          Không tải được số từ mới mỗi ngày. Tải lại trang để thử lại.
+        </p>
+      ) : null}
 
       <TabPanel idPrefix="decks" labelledBy={activeTab} className="mt-6">
         {loading ? (
@@ -232,11 +252,11 @@ export function DecksPage() {
               return (
                 <li
                   key={deck.id}
-                  className="flex flex-col gap-3 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-4 sm:gap-y-2 dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
+                  className="flex flex-col gap-3 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
                 >
                   <Link
                     to={owned ? `/decks/${deck.id}` : `/decks/${deck.id}/preview`}
-                    className="min-w-0 flex-1 no-underline"
+                    className="min-w-0 no-underline"
                   >
                     <span className="block break-words font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                       {deck.name}
@@ -245,8 +265,8 @@ export function DecksPage() {
                       {meta}
                     </span>
                   </Link>
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:shrink-0">
-                    <span className="whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                  <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
+                    <span className="inline-flex min-h-8 items-center whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                       {vocabCount(deck)} từ
                     </span>
                     {owned && userId ? (
@@ -261,6 +281,18 @@ export function DecksPage() {
                               row.id === deck.id ? { ...row, active_pool_size: next } : row,
                             ),
                           )
+                        }}
+                      />
+                    ) : null}
+                    {owned && userId && dailyNewWords ? (
+                      <DailyNewWordsControl
+                        deckId={deck.id}
+                        deckName={deck.name}
+                        userId={userId}
+                        value={dailyNewWords.get(deck.id) ?? DEFAULT_DAILY_NEW_WORDS}
+                        poolSize={deck.active_pool_size}
+                        onSaved={(next) => {
+                          setDailyNewWords((prev) => new Map(prev).set(deck.id, next))
                         }}
                       />
                     ) : null}

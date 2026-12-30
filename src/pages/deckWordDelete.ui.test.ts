@@ -108,6 +108,7 @@ const fakeSupabase = {
   },
   async rpc(name: string) {
     if (name === 'study_log_users') return { data: [{ user_id: ME, display_name: 'me' }], error: null }
+    if (name === 'my_new_word_limits') return { data: [], error: null }
     const dates = [...new Set(db.study_log.map((row) => row.log_date as string))]
     return {
       data: dates.map((date) => {

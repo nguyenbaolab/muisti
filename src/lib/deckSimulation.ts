@@ -1,5 +1,9 @@
 import { computeNextReview } from './srs'
-import { NEW_WORD_SLOT_INTERVAL_DAYS, planNewWords } from './newWords'
+import {
+  NEW_WORD_SLOT_INTERVAL_DAYS,
+  NEW_WORDS_PER_DAY_DEFAULT,
+  planNewWords,
+} from './newWords'
 import { isGraduated, isRemembered } from './wordLevels'
 
 /*
@@ -20,12 +24,18 @@ export type SimCard = {
   reached?: boolean
 }
 
-export type NewWordRule = (cards: SimCard[], day: number, poolSize: number) => number
+export type NewWordRule = (
+  cards: SimCard[],
+  day: number,
+  poolSize: number,
+  perDay: number,
+) => number
 
 /** The app's rule (newWords.ts), applied to simulated cards. */
-export const appNewWordRule: NewWordRule = (cards, day, poolSize) =>
+export const appNewWordRule: NewWordRule = (cards, day, poolSize, perDay) =>
   planNewWords({
     poolSize,
+    perDay,
     startedCount: cards.length,
     slotCount: cards.filter((card) => card.intervalDays < NEW_WORD_SLOT_INTERVAL_DAYS).length,
     dueCount: cards.filter((card) => card.dueDay <= day).length,
@@ -57,6 +67,8 @@ export type SimOptions = {
   cards: SimCard[]
   notStarted: number
   poolSize: number
+  /** Daily cap on new words; the app's default when not given. */
+  perDay?: number
   horizonDays: number
   /** 0 = no study that day. Infinity = keep going until nothing is due. */
   sessionsOnDay: (day: number) => number
@@ -88,7 +100,8 @@ export function simulateDeck(options: SimOptions): SimResult {
     const sessions = options.sessionsOnDay(day)
 
     for (let session = 0; session < sessions; session++) {
-      const fresh = Math.min(notStarted, rule(cards, day, options.poolSize))
+      const perDay = options.perDay ?? NEW_WORDS_PER_DAY_DEFAULT
+      const fresh = Math.min(notStarted, rule(cards, day, options.poolSize, perDay))
       for (let i = 0; i < fresh; i++) {
         cards.push({
           easeFactor: 2.5,

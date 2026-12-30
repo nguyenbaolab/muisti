@@ -4,6 +4,18 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Own number of new words a day; due limit 30
+**Date:** 2026-12-30
+**Status:** Done in code; migration `20261230_013_daily_new_words.sql` not yet run
+
+- Each of your decks on `/decks` has «Số từ mới mỗi ngày» (1–20, default 7). A change applies from the next Helsinki day and the row says both numbers.
+- New words now stop only above 30 due words (was 20). The deck page and review screens say when the backlog or the pool holds new words back.
+- The home page forecast uses tomorrow's number.
+- Needs the migration: until it is run everyone has 7 and saving fails with a message.
+- Tests: `dailyNewWords`, `dailyNewWords.ui`, `newWords`, `enrollNewWords`, `learningProgress`; `supabase/tests/daily_new_words.sql` on a local Postgres. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## Delete words from a deck
 **Date:** 2026-12-30
 **Status:** Done
