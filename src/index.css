@@ -30,6 +30,12 @@
   --color-danger: #A6483C;
   --color-danger-dark: #C77164;
 
+  /* Chart series. The accent pair is too grey to tell two series apart. */
+  --color-series-new: #C4692F;
+  --color-series-new-dark: #C9733A;
+  --color-series-review: #2F7CAB;
+  --color-series-review-dark: #3F93C4;
+
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --radius-base: 0.5rem;

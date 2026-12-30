@@ -41,6 +41,9 @@ src/
     DeckHeader.tsx      # h1 + mô tả + meta Nghĩa/visibility/số từ/sharer + actions
     VocabTable.tsx      # bảng từ; cột trạng thái / deck / nhãn / người học optional; empty copy; caption sr-only
     VocabCardRow.tsx    # dòng thẻ trên /decks/:id; Sửa tại chỗ, Lưu/Hủy, Enter/Esc
+    LearningProgressSection.tsx # home «Tiến độ học»: loads on its own, loading / error states
+    LearningProgressView.tsx    # the block itself: totals, chart, per-deck meter and expected dates
+    WeeklyChart.tsx     # new words and reviews per week, hover/focus readout, table view
   lib/
     supabase.ts         # Supabase client (createClient, requireEnv guard)
     srs.ts              # classifyAttempt + computeNextReview (SM-2 rút gọn)
@@ -56,10 +59,16 @@ src/
     studyLogService.ts  # app-wide studyLog bound to supabase
     studyLogUi.ts       # UI helpers: user filter (display_name, never email), date options, practice-today button, VocabTable mapping, all-users learner label
     filePracticePreset.ts # location.state preset so /practice-file can start from one Helsinki day's own log without importing studyLog
-    helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log
+    helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log; day arithmetic and Monday of a week
+    newWords.ts         # pure rule for adding words (slot < 7 days, 7 a day, none over 20 due)
+    enrollNewWords.ts   # inserts the progress rows the rule allows; used by ReviewPage
+    deckSimulation.ts   # plays a deck forward with the rule + srs.ts; used by the forecast and scripts/simulate-new-words.ts
+    learningProgress.ts # pure numbers for «Tiến độ học»: totals, weeks, per-deck counts and forecast
+    learningProgressData.ts # reads them for one user id (decks, progress, study_log_days, study_log), paged
+    chartFormat.ts      # dd/mm labels and axis maximum
   pages/
     LoginPage.tsx       # järvi; signInWithPassword; lỗi Việt hóa; ngoài AppLayout
-    HomePage.tsx        # `/` — Việc hôm nay (todo deck sở hữu) + lưới 6 số; empty tạo deck; không nút Ôn tập
+    HomePage.tsx        # `/` — Việc hôm nay (todo deck sở hữu) + lưới 6 số + «Tiến độ học»; empty tạo deck; không nút Ôn tập
     AdminPage.tsx       # `/admin` — list profiles; quota + is_admin chỉ super admin sửa; admin thường read-only; khóa is_admin dòng mình
     PracticePage.tsx    # `/practice/:deckId` Level 2; AppLayout + max-w-xl; owner; interval>=3 ưu tiên times_shown thấp; nợ 3/2/1 qua practiceSession; không ghi SRS
     DecksPage.tsx       # /decks järvi; nút success «Luyện file tự do» + nút primary «Tạo deck mới» header; Tabs Cá nhân/Public; `?tab=public` chỉ set tab ban đầu; Public có dòng clone; hàng hairline; own → /:id; khác → /preview
@@ -171,7 +180,7 @@ Hướng đã chốt (2026-09-14, cột pool 2026-09-16, profiles 2026-09-17):
 - Preview deck: `decks.select('*, vocab_items(id, finnish_word, translation, created_at)').eq('id').single()` rồi sort client `created_at` tăng dần — `DeckPreviewPage`; UI `DeckHeader` + `VocabTable`; Clone `Button loading`; owner thấy visibility + Link ôn + «Đây là deck của bạn.»; `!owned` `sharedBy` không visibility + dòng Clone không copy tiến độ
 - Clone deck: insert deck mới (`name` + ` (Copy)`, `visibility: 'private'`, `active_pool_size: 20`) rồi bulk insert vocab; rollback delete deck nếu vocab lỗi; không copy progress — `DeckPreviewPage`. Verified 2026-09-16 (tài khoản B, deck public của A): Clone + enroll Active Pool trên bản copy.
 - Delete deck: `decks.delete().eq('id')` — CASCADE vocab + progress — `DecksPage`
-- Active pool enroll (chỉ `/review/:deckId` **và** owner, **không** extra): `enrollActivePool` trả `{ fatalError, enrolledCount }`; `startReview` lưu `enrolledCount`. Mix `/review` và extra `/review/:deckId/extra` không enroll.
+- Active pool enroll (chỉ `/review/:deckId` **và** owner, **không** extra): `enrollNewWords(supabase, …)` trả `{ fatalError, enrolledCount }`; `startReview` lưu `enrolledCount`. The number added follows `newWords.ts`. Mix `/review` và extra `/review/:deckId/extra` không enroll.
 - Session Summary: `completedCards` tích khi trả hết nợ; màn `done` đếm wrongCount 0/1/≥2, thời gian từ `sessionStartTime`, bảng từ quên; dòng từ mới chỉ khi `scopedDeckId && enrolledCount > 0 && !extraMode`. Extra: không dòng lịch ôn / từ mới. Deck hoặc mix (không extra): `handleNext` (async) `await loadRemainingDue()` rồi mới `pageState = 'done'` — tránh nháy copy khi `remainingDue` còn null; `remainingDue > 0` → bỏ «hôm nay» trên dòng tổng, thêm «Còn N từ đến hạn hôm nay.» + Button «Ôn tiếp» (`startReview`); hai Link về secondary. Extra / `remainingDue` 0 hoặc null: done như cũ.
 - Review keyboard (`pageState === 'reviewing'` only): document `keydown` — Enter + `feedback` → `handleNext`; MCQ A–D → `submitMcqChoice(chosen)` (không đọc `selectedOption` vì stale). `handleSubmit` chuột/form không đổi.
 - Theme: `useTheme` — override từ `localStorage['muisti-theme']` (`light`|`dark` only) hoặc theo OS sống (`matchMedia` change). Chỉ `setItem` trong `toggleTheme`. Script FOUC `index.html` cùng quy tắc. `ThemeToggle` trong `AppLayout` (Review / Practice / FilePractice dùng chung). Mount hook không ghi storage. Login không mount hook (class lúc load). KI-012 Closed.

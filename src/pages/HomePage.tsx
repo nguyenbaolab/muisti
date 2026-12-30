@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { buttonPrimaryClassName } from '../components/Button'
+import { LearningProgressSection } from '../components/LearningProgressSection'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
 
@@ -433,6 +434,8 @@ export function HomePage() {
           </div>
         ))}
       </div>
+
+      <LearningProgressSection />
     </div>
   )
 }

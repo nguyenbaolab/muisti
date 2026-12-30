@@ -5,6 +5,7 @@ import { Input } from '../components/Input'
 import { backLinkClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
 import { enrollNewWords } from '../lib/enrollNewWords'
+import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
 import { DECK_SESSION_LIMIT, MIX_SESSION_LIMIT } from '../lib/sessionLimits'
 import {
   advanceSession,
@@ -651,7 +652,7 @@ export function ReviewPage() {
           {extraMode
             ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
             : scopedDeckId
-              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới cho đủ số từ học cùng lúc.`
+              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (tối đa ${MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu).`
               : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
         </p>
 

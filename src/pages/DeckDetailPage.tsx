@@ -5,6 +5,7 @@ import { DeckHeader } from '../components/DeckHeader'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { VocabCardRow } from '../components/VocabCardRow'
 import { backLinkBlockClassName } from '../components/linkClasses'
+import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
@@ -371,7 +372,7 @@ export function DeckDetailPage() {
         }
       />
       <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới cho đủ số từ học cùng lúc của deck.
+        Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (tối đa {MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu).
       </p>
       {showExtraPractice ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
