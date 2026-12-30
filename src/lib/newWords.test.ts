@@ -34,7 +34,7 @@ function add(progress: NewWordProgressRow[], poolSize = 20): number {
 describe('planNewWords', () => {
   it('uses the documented starting values', () => {
     assert.equal(NEW_WORD_SLOT_INTERVAL_DAYS, 7)
-    assert.equal(MAX_NEW_WORDS_PER_DAY, 10)
+    assert.equal(MAX_NEW_WORDS_PER_DAY, 7)
     assert.equal(NEW_WORD_DUE_BACKLOG_LIMIT, 20)
   })
 
@@ -50,24 +50,24 @@ describe('planNewWords', () => {
     assert.equal(add(rows(20, { interval_days: 29 })), MAX_NEW_WORDS_PER_DAY)
   })
 
-  it('adds at most 10 words a day after the first batch', () => {
-    assert.equal(add(rows(30), 30), 10)
+  it('adds at most 7 words a day after the first batch', () => {
+    assert.equal(add(rows(30), 30), 7)
     const newToday = row({
       interval_days: 4,
       review_count: 1,
       last_reviewed_at: '2026-12-30T08:00:00Z',
     })
-    assert.equal(add([...rows(30), ...Array(9).fill(newToday)], 30), 1)
-    assert.equal(add([...rows(30), ...Array(10).fill(newToday)], 30), 0)
-    assert.equal(add([...rows(30), ...Array(12).fill(newToday)], 30), 0)
+    assert.equal(add([...rows(30), ...Array(6).fill(newToday)], 30), 1)
+    assert.equal(add([...rows(30), ...Array(7).fill(newToday)], 30), 0)
+    assert.equal(add([...rows(30), ...Array(9).fill(newToday)], 30), 0)
   })
 
   it('adds nothing while more than 20 words are due', () => {
     const due = { due_date: days.localToday }
-    assert.equal(add(rows(20, due)), 10)
+    assert.equal(add(rows(20, due)), 7)
     assert.equal(add(rows(21, due)), 0)
     assert.equal(add(rows(21, { due_date: '2026-12-01' })), 0)
-    assert.equal(add([...rows(20, due), ...rows(5, { due_date: '2026-12-31' })]), 10)
+    assert.equal(add([...rows(20, due), ...rows(5, { due_date: '2026-12-31' })]), 7)
   })
 
   it('never returns a negative number when the pool was lowered', () => {

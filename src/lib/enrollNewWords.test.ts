@@ -76,13 +76,13 @@ describe('enrollNewWords', () => {
     })
   })
 
-  it('adds up to 10 words that are not started yet, and leaves existing rows alone', async () => {
+  it('adds up to 7 words that are not started yet, and leaves existing rows alone', async () => {
     const { client, inserted } = fakeClient({ progress: started(20, 8) })
     const result = await enrollNewWords(client, args)
-    assert.equal(result.enrolledCount, 10)
+    assert.equal(result.enrolledCount, 7)
     assert.deepEqual(
       inserted.map((row) => row.vocab_item_id),
-      Array.from({ length: 10 }, (_, i) => `w${20 + i}`),
+      Array.from({ length: 7 }, (_, i) => `w${20 + i}`),
     )
   })
 

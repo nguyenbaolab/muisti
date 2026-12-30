@@ -4,14 +4,15 @@ import { helsinkiIsoDate } from './helsinkiDate'
  * When new words are added to a deck. Used by the review session (enrollNewWords), the
  * forecast on the home page and the simulation script, so all three follow the same rule.
  *
- * The three numbers are starting values, not measured ones.
+ * The three numbers are starting values, not measured ones. The daily cap is 7 rather than 10
+ * so that a learner who skips days and then clears everything stays at about 60 words a day.
  */
 
 /** A started word holds one of the deck's active-pool slots while its interval is below this. */
 export const NEW_WORD_SLOT_INTERVAL_DAYS = 7
 
 /** After a deck's first batch: at most this many new words per deck per Helsinki day. */
-export const MAX_NEW_WORDS_PER_DAY = 10
+export const MAX_NEW_WORDS_PER_DAY = 7
 
 /** No new words while more than this many words of the deck are due and not yet reviewed. */
 export const NEW_WORD_DUE_BACKLOG_LIMIT = 20
