@@ -16,6 +16,8 @@ export type SimCard = {
   dueDay: number
   /** Day of the most recent review, null if not reviewed during the simulation or before it. */
   lastReviewDay: number | null
+  /** Set once the word has been at GRADUATED_INTERVAL_DAYS or more. */
+  reached?: boolean
 }
 
 export type NewWordRule = (cards: SimCard[], day: number, poolSize: number) => number
@@ -42,6 +44,11 @@ export type SimResult = {
   allStartedDay: number | null
   /** First day with every word started and at GRADUATED_INTERVAL_DAYS or more, or null. */
   allGraduatedDay: number | null
+  /**
+   * First day by which every word has been at GRADUATED_INTERVAL_DAYS at least once. A large
+   * deck rarely has all words there at the same moment, because some are always being relearned.
+   */
+  allReachedDay: number | null
 }
 
 export type SimOptions = {
@@ -55,17 +62,21 @@ export type SimOptions = {
   /** Wrong answers before the word is answered correctly (0 = easy, 1 = good, 2+ = forgot). */
   wrongCount: () => number
   newWordRule?: NewWordRule
-  /** Stop as soon as the deck is fully graduated. */
-  stopWhenGraduated?: boolean
+  /** Stop as soon as every word has been graduated once. */
+  stopWhenAllReached?: boolean
 }
 
 export function simulateDeck(options: SimOptions): SimResult {
   const rule = options.newWordRule ?? appNewWordRule
-  const cards = options.cards.map((card) => ({ ...card }))
+  const cards = options.cards.map((card) => ({
+    ...card,
+    reached: card.reached || card.intervalDays >= GRADUATED_INTERVAL_DAYS,
+  }))
   let notStarted = options.notStarted
   const days: SimDay[] = []
   let allStartedDay: number | null = null
   let allGraduatedDay: number | null = null
+  let allReachedDay: number | null = null
 
   for (let day = 0; day < options.horizonDays; day++) {
     let added = 0
@@ -81,6 +92,7 @@ export function simulateDeck(options: SimOptions): SimResult {
           reviewCount: 0,
           dueDay: day,
           lastReviewDay: null,
+          reached: false,
         })
       }
       notStarted -= fresh
@@ -104,6 +116,7 @@ export function simulateDeck(options: SimOptions): SimResult {
         card.dueDay = day + next.intervalDays
         card.reviewCount += 1
         card.lastReviewDay = day
+        if (next.intervalDays >= GRADUATED_INTERVAL_DAYS) card.reached = true
       }
       reviewed += due.length
     }
@@ -117,9 +130,12 @@ export function simulateDeck(options: SimOptions): SimResult {
       cards.every((card) => card.intervalDays >= GRADUATED_INTERVAL_DAYS)
     ) {
       allGraduatedDay = day
-      if (options.stopWhenGraduated) break
+    }
+    if (allReachedDay === null && notStarted === 0 && cards.every((card) => card.reached)) {
+      allReachedDay = day
+      if (options.stopWhenAllReached) break
     }
   }
 
-  return { days, allStartedDay, allGraduatedDay }
+  return { days, allStartedDay, allGraduatedDay, allReachedDay }
 }

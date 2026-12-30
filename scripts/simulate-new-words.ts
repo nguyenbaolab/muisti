@@ -72,6 +72,7 @@ function run(rule: NewWordRule, poolSize: number, recall: number, sessions: numb
   const window = results.map((result) => result.days.slice(0, REPORT_DAYS))
   return {
     allStarted: milestone(results.map((result) => result.allStartedDay)),
+    allReached: milestone(results.map((result) => result.allReachedDay)),
     allGraduated: milestone(results.map((result) => result.allGraduatedDay)),
     meanReviews: mean(window.map((days) => mean(days.map((d) => d.reviewed)))).toFixed(1),
     meanMax: mean(window.map((days) => Math.max(...days.map((d) => d.reviewed)))).toFixed(1),
@@ -86,9 +87,9 @@ console.log(
     `${SEEDS} seeds. Milestones are the median day number; review counts cover days 1-${REPORT_DAYS}.\n`,
 )
 console.log(
-  '| Rule | Pool | Right first time | Sessions a day | Started by day 90 | All started (day) | All learned (day) | Words a day, mean | Words a day, max (typical) | Words a day, max (worst) | Max over whole run |',
+  '| Rule | Pool | Right first time | Sessions a day | Started by day 90 | All started (day) | Every word learned once (day) | All learned at once (day) | Words a day, mean | Words a day, max (typical) | Words a day, max (worst) | Max over whole run |',
 )
-console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
 for (const poolSize of [20, 30]) {
   for (const recall of [0.9, 0.8, 0.7]) {
     for (const sessions of [Number.POSITIVE_INFINITY, 1]) {
@@ -98,7 +99,7 @@ for (const poolSize of [20, 30]) {
       ] as const) {
         const r = run(rule, poolSize, recall, sessions)
         console.log(
-          `| ${name} | ${poolSize} | ${recall * 100}% | ${Number.isFinite(sessions) ? sessions : 'until none due'} | ${r.startedBy90} | ${r.allStarted} | ${r.allGraduated} | ${r.meanReviews} | ${r.meanMax} | ${r.worstMax} | ${r.worstMaxAllTime} |`,
+          `| ${name} | ${poolSize} | ${recall * 100}% | ${Number.isFinite(sessions) ? sessions : 'until none due'} | ${r.startedBy90} | ${r.allStarted} | ${r.allReached} | ${r.allGraduated} | ${r.meanReviews} | ${r.meanMax} | ${r.worstMax} | ${r.worstMaxAllTime} |`,
         )
       }
     }
