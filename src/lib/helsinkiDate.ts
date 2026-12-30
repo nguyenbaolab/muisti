@@ -26,6 +26,14 @@ export function helsinkiIsoDate(instant: Date | number = new Date()): string {
   return `${year}-${month}-${day}`
 }
 
+/** The instant the current Helsinki day began. DST changes at 03:00, so midnight always exists. */
+export function helsinkiDayStart(instant: Date): Date {
+  const today = helsinkiIsoDate(instant)
+  // Finland is UTC+3 in summer and UTC+2 in winter.
+  const summer = new Date(Date.parse(`${today}T00:00:00+03:00`))
+  return helsinkiIsoDate(summer) === today ? summer : new Date(Date.parse(`${today}T00:00:00+02:00`))
+}
+
 /** True for a real calendar date written as YYYY-MM-DD (rejects 2026-02-30, 2026-2-3, ...). */
 export function isIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false

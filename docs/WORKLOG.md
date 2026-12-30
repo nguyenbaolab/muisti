@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## New-word cap: simultaneous starts and other time zones (PR #12 review)
+**Date:** 2026-12-30
+**Status:** Done
+
+- Two sessions starting at once could each add 7 words. New words are now taken in a fixed per-user order, so the second insert hits the unique constraint.
+- A device outside Finland could add 14 in one Helsinki day. «New today» now also counts `new` study log entries, and dates unreviewed rows from the device date at the start of the Helsinki day.
+- A deck paused for more than 28 days now says it was not studied lately; the forecast note states its full-session assumption.
+- Tests: `enrollNewWords.limits.test.ts` (five failed before the fix). Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## New-word rule and study progress on the home page
 **Date:** 2026-12-30
 **Status:** Done

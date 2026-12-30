@@ -53,7 +53,7 @@ New words are added when you press **Bắt đầu ôn tập** inside a deck (not
 
 **Tiến độ học** shows only your own numbers: new words and reviews in the last 7 days, days studied in the last 30, a weekly chart, and for each deck how much you have learned and started.
 
-- The two dates per deck are estimates (**dự kiến**). They follow your pace in the last 14 days and assume you get about 8 of 10 reviews right first time.
+- The two dates per deck are estimates (**dự kiến**). They follow how many days you studied in the last 14, and assume you finish full review sessions on those days and get about 8 of 10 reviews right first time.
 - **Chưa đủ dữ liệu** means the deck has less than 7 days of history.
 - A review counts once per word per day. Extra practice, Level 2 practice and file practice are not counted.
 

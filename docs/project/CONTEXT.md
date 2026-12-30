@@ -61,7 +61,7 @@ src/
     filePracticePreset.ts # location.state preset so /practice-file can start from one Helsinki day's own log without importing studyLog
     helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log; day arithmetic and Monday of a week
     newWords.ts         # pure rule for adding words (slot < 7 days, 7 a day, none over 20 due)
-    enrollNewWords.ts   # inserts the progress rows the rule allows; used by ReviewPage
+    enrollNewWords.ts   # reads progress + today's 'new' log entries, inserts what the rule allows in a fixed per-user order; used by ReviewPage
     deckSimulation.ts   # plays a deck forward with the rule + srs.ts; used by the forecast and scripts/simulate-new-words.ts
     learningProgress.ts # pure numbers for «Tiến độ học»: totals, weeks, per-deck counts and forecast
     learningProgressData.ts # reads them for one user id (decks, progress, study_log_days, study_log), paged

@@ -5,16 +5,23 @@ import {
   MAX_NEW_WORDS_PER_DAY,
   NEW_WORD_DUE_BACKLOG_LIMIT,
   NEW_WORD_SLOT_INTERVAL_DAYS,
+  newWordDays,
   newWordsToAdd,
   planNewWords,
   type NewWordProgressRow,
 } from './newWords.ts'
+import { helsinkiDayStart, helsinkiIsoDate } from './helsinkiDate.ts'
 
-const days = { localToday: '2026-12-30', helsinkiToday: '2026-12-30' }
+const days = { helsinkiToday: '2026-12-30', dayStartLocalDate: '2026-12-30' }
+const now = new Date('2026-12-30T10:00:00Z')
+const today = '2026-12-30'
+
+let nextId = 0
 
 /** A word studied a few times, not due, not new today. */
 function row(overrides: Partial<NewWordProgressRow> = {}): NewWordProgressRow {
   return {
+    vocab_item_id: `w${nextId++}`,
     interval_days: 11,
     due_date: '2027-01-10',
     review_count: 3,
@@ -27,8 +34,8 @@ function rows(count: number, overrides: Partial<NewWordProgressRow> = {}): NewWo
   return Array.from({ length: count }, () => row(overrides))
 }
 
-function add(progress: NewWordProgressRow[], poolSize = 20): number {
-  return newWordsToAdd(progress, { ...days, poolSize })
+function add(progress: NewWordProgressRow[], poolSize = 20, loggedNewIds?: string[]): number {
+  return newWordsToAdd(progress, { poolSize, localToday: today, now, loggedNewIds })
 }
 
 describe('planNewWords', () => {
@@ -52,18 +59,25 @@ describe('planNewWords', () => {
 
   it('adds at most 7 words a day after the first batch', () => {
     assert.equal(add(rows(30), 30), 7)
-    const newToday = row({
+    const newToday = {
       interval_days: 4,
       review_count: 1,
       last_reviewed_at: '2026-12-30T08:00:00Z',
-    })
-    assert.equal(add([...rows(30), ...Array(6).fill(newToday)], 30), 1)
-    assert.equal(add([...rows(30), ...Array(7).fill(newToday)], 30), 0)
-    assert.equal(add([...rows(30), ...Array(9).fill(newToday)], 30), 0)
+    }
+    assert.equal(add([...rows(30), ...rows(6, newToday)], 30), 1)
+    assert.equal(add([...rows(30), ...rows(7, newToday)], 30), 0)
+    assert.equal(add([...rows(30), ...rows(9, newToday)], 30), 0)
+  })
+
+  it('counts a word once whether the progress row, the study log or both show it', () => {
+    const started = rows(30)
+    const learnedNow = row({ review_count: 1, last_reviewed_at: '2026-12-30T08:00:00Z' })
+    const logged = [learnedNow.vocab_item_id, started[0].vocab_item_id, started[1].vocab_item_id]
+    assert.equal(add([...started, learnedNow], 30, logged), 4)
   })
 
   it('adds nothing while more than 20 words are due', () => {
-    const due = { due_date: days.localToday }
+    const due = { due_date: today }
     assert.equal(add(rows(20, due)), 7)
     assert.equal(add(rows(21, due)), 0)
     assert.equal(add(rows(21, { due_date: '2026-12-01' })), 0)
@@ -95,7 +109,7 @@ describe('isNewToday', () => {
   })
 
   it('follows summer time (UTC+3)', () => {
-    const summer = { localToday: '2026-07-10', helsinkiToday: '2026-07-10' }
+    const summer = { helsinkiToday: '2026-07-10', dayStartLocalDate: '2026-07-10' }
     const first = (at: string) => row({ review_count: 1, last_reviewed_at: at })
     assert.equal(isNewToday(first('2026-07-09T20:59:59Z'), summer), false)
     assert.equal(isNewToday(first('2026-07-09T21:00:00Z'), summer), true)
@@ -108,11 +122,27 @@ describe('isNewToday', () => {
     )
   })
 
-  it('still counts unreviewed words when the device date differs from Helsinki', () => {
-    const unreviewed = row({ review_count: 0, last_reviewed_at: null, due_date: '2026-12-30' })
-    const behind = { localToday: '2026-12-30', helsinkiToday: '2026-12-31' }
-    const ahead = { localToday: '2026-12-31', helsinkiToday: '2026-12-30' }
-    assert.equal(isNewToday(unreviewed, behind), true)
-    assert.equal(isNewToday({ ...unreviewed, due_date: '2026-12-31' }, ahead), true)
+  it('takes unreviewed words from the device date at the start of the Helsinki day', () => {
+    const unreviewed = { review_count: 0, last_reviewed_at: null }
+    // A device behind Helsinki was still on the 29th when the Helsinki 30th began.
+    const behind = { helsinkiToday: '2026-12-30', dayStartLocalDate: '2026-12-29' }
+    assert.equal(isNewToday(row({ ...unreviewed, due_date: '2026-12-29' }), behind), true)
+    assert.equal(isNewToday(row({ ...unreviewed, due_date: '2026-12-28' }), behind), false)
+  })
+})
+
+describe('newWordDays', () => {
+  it('finds the start of the Helsinki day in winter and summer and on the DST days', () => {
+    for (const instant of [
+      '2027-01-10T13:00:00Z',
+      '2027-07-10T13:00:00Z',
+      '2027-03-28T13:00:00Z',
+      '2027-10-31T13:00:00Z',
+    ]) {
+      const start = helsinkiDayStart(new Date(instant))
+      assert.equal(helsinkiIsoDate(start), instant.slice(0, 10))
+      assert.notEqual(helsinkiIsoDate(start.getTime() - 1), instant.slice(0, 10))
+    }
+    assert.equal(newWordDays(now).helsinkiToday, today)
   })
 })

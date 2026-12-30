@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ENROLL_ERROR_COPY, enrollNewWords } from './enrollNewWords.ts'
+import { ENROLL_ERROR_COPY, enrollNewWords, newWordOrder } from './enrollNewWords.ts'
 import type { NewWordProgressRow } from './newWords.ts'
 
 type Client = Parameters<typeof enrollNewWords>[0]
@@ -21,7 +21,9 @@ function fakeClient(fake: Fake) {
       const result =
         table === 'decks'
           ? { data: { active_pool_size: fake.poolSize ?? 20 }, error: null }
-          : table === 'vocab_items'
+          : table === 'study_log'
+            ? { data: [], error: null }
+            : table === 'vocab_items'
             ? {
                 data: Array.from({ length: fake.vocabCount ?? 100 }, (_, i) => ({ id: `w${i}` })),
                 error: null,
@@ -60,15 +62,27 @@ function started(count: number, intervalDays: number) {
   }))
 }
 
+describe('newWordOrder', () => {
+  const ids = Array.from({ length: 50 }, (_, i) => `w${i}`)
+
+  it('is the same however the ids arrive, and different between users', () => {
+    assert.deepEqual(newWordOrder('u1', [...ids].reverse()), newWordOrder('u1', ids))
+    assert.notDeepEqual(newWordOrder('u2', ids), newWordOrder('u1', ids))
+    assert.notDeepEqual(newWordOrder('u1', ids), ids)
+  })
+})
+
 describe('enrollNewWords', () => {
   it('enrolls a first batch of the pool size, due today', async () => {
     const { client, inserted } = fakeClient({ poolSize: 25 })
     const result = await enrollNewWords(client, args)
     assert.deepEqual(result, { fatalError: null, enrolledCount: 25 })
     assert.equal(inserted.length, 25)
-    assert.deepEqual(inserted[0], {
+    const { vocab_item_id, ...first } = inserted[0]
+    const all = Array.from({ length: 100 }, (_, i) => `w${i}`)
+    assert.equal(vocab_item_id, newWordOrder('u1', all)[0])
+    assert.deepEqual(first, {
       user_id: 'u1',
-      vocab_item_id: 'w0',
       ease_factor: 2.5,
       interval_days: 0,
       due_date: '2026-12-30',
@@ -80,9 +94,10 @@ describe('enrollNewWords', () => {
     const { client, inserted } = fakeClient({ progress: started(20, 8) })
     const result = await enrollNewWords(client, args)
     assert.equal(result.enrolledCount, 7)
+    const ids = inserted.map((row) => row.vocab_item_id as string)
     assert.deepEqual(
-      inserted.map((row) => row.vocab_item_id),
-      Array.from({ length: 7 }, (_, i) => `w${20 + i}`),
+      ids,
+      newWordOrder('u1', Array.from({ length: 80 }, (_, i) => `w${20 + i}`)).slice(0, 7),
     )
   })
 

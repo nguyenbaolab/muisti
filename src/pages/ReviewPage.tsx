@@ -296,7 +296,6 @@ export function ReviewPage() {
         userId: user.id,
         deckId: scopedDeckId,
         todayIso: today,
-        pickOrder: shuffle,
       })
       if (enroll.fatalError) {
         setError(enroll.fatalError)

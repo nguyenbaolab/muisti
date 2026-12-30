@@ -1,4 +1,4 @@
-import { helsinkiIsoDate } from './helsinkiDate'
+import { helsinkiDayStart, helsinkiIsoDate } from './helsinkiDate'
 
 /*
  * When new words are added to a deck. Used by the review session (enrollNewWords), the
@@ -43,6 +43,7 @@ export function planNewWords(counts: NewWordCounts): number {
 }
 
 export type NewWordProgressRow = {
+  vocab_item_id: string
   interval_days: number
   due_date: string
   review_count: number
@@ -50,25 +51,37 @@ export type NewWordProgressRow = {
 }
 
 export type NewWordDays = {
-  /** Device calendar date, the one due_date is written and compared with. */
-  localToday: string
   /** Europe/Helsinki calendar date, the one the daily cap is counted in. */
   helsinkiToday: string
+  /** Device calendar date at the instant that Helsinki day began. */
+  dayStartLocalDate: string
+}
+
+/** Device calendar date (YYYY-MM-DD) of an instant, the form due_date is written in. */
+function localIsoDate(instant: Date): string {
+  const month = String(instant.getMonth() + 1).padStart(2, '0')
+  const day = String(instant.getDate()).padStart(2, '0')
+  return `${instant.getFullYear()}-${month}-${day}`
+}
+
+export function newWordDays(now: Date): NewWordDays {
+  return {
+    helsinkiToday: helsinkiIsoDate(now),
+    dayStartLocalDate: localIsoDate(helsinkiDayStart(now)),
+  }
 }
 
 /**
- * user_vocab_progress has no creation time, so "new today" is derived from what is there:
- * - never reviewed, and enrolled today (enrolling sets due_date to the device date), or
+ * What the progress row alone says, since it has no creation time:
+ * - never reviewed, and enrolled during this Helsinki day: enrolling sets due_date to the device
+ *   date, which cannot be earlier than the device date at the start of that day, or
  * - reviewed exactly once, and that review was today in Helsinki.
- * A word enrolled on an earlier day and first reviewed today counts for today. The earlier of
- * the two dates is used for unreviewed rows, so a device outside Finland cannot exceed the cap.
+ * A device outside Finland can review a word twice in one Helsinki day, after which the row no
+ * longer shows it; the study log does (see newWordsToAdd). Where the dates are ambiguous a word
+ * is counted, so fewer words are added rather than more.
  */
 export function isNewToday(row: NewWordProgressRow, days: NewWordDays): boolean {
-  if (row.review_count === 0) {
-    const earliestToday =
-      days.localToday < days.helsinkiToday ? days.localToday : days.helsinkiToday
-    return row.due_date >= earliestToday
-  }
+  if (row.review_count === 0) return row.due_date >= days.dayStartLocalDate
   if (row.review_count !== 1 || !row.last_reviewed_at) return false
   return helsinkiIsoDate(new Date(row.last_reviewed_at)) === days.helsinkiToday
 }
@@ -76,13 +89,25 @@ export function isNewToday(row: NewWordProgressRow, days: NewWordDays): boolean 
 /** planNewWords for the progress rows of one user in one deck. */
 export function newWordsToAdd(
   rows: NewWordProgressRow[],
-  options: NewWordDays & { poolSize: number },
+  options: {
+    poolSize: number
+    /** Device calendar date, for what is due. */
+    localToday: string
+    now: Date
+    /** Words with a 'new' study log entry for this Helsinki day. */
+    loggedNewIds?: string[]
+  },
 ): number {
+  const days = newWordDays(options.now)
+  const newToday = new Set(options.loggedNewIds)
+  for (const row of rows) {
+    if (isNewToday(row, days)) newToday.add(row.vocab_item_id)
+  }
   return planNewWords({
     poolSize: options.poolSize,
     startedCount: rows.length,
     slotCount: rows.filter((row) => row.interval_days < NEW_WORD_SLOT_INTERVAL_DAYS).length,
     dueCount: rows.filter((row) => row.due_date <= options.localToday).length,
-    newToday: rows.filter((row) => isNewToday(row, options)).length,
+    newToday: newToday.size,
   })
 }

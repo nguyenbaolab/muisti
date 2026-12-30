@@ -9,6 +9,7 @@ import {
   type Totals,
 } from '../lib/learningProgress'
 import type { LearningProgress } from '../lib/learningProgressData'
+import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { WeeklyChart } from './WeeklyChart'
 
 const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
@@ -65,7 +66,7 @@ function TotalStats({ totals }: { totals: Totals & { logStart: string } }) {
         note={
           totals.coveredDays30 < 30
             ? `Nhật ký mới có ${totals.coveredDays30} ngày, từ ${shortDay(totals.logStart)}`
-            : 'Trên 30 ngày'
+            : 'Trong tổng 30 ngày'
         }
       />
     </div>
@@ -161,9 +162,11 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
       )}
 
       <p className={`mt-6 text-xs ${muted}`}>
-        Ngày dự kiến tính từ nhịp học của deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
-        thêm từ mới, giả định bạn nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn. “Thuộc
-        hết” là ngày mà từ nào cũng đã từng đạt mức Đã thuộc; vài từ vẫn có thể quên và cần ôn lại.
+        Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
+        thêm từ mới. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
+        phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
+        hơn. “Thuộc hết” là ngày mà từ nào cũng đã từng đạt mức Đã thuộc; vài từ vẫn có thể quên và
+        cần ôn lại.
       </p>
       <p className={`mt-2 text-xs ${muted}`}>
         Số theo ngày lấy từ nhật ký học (giờ Helsinki), chỉ gồm ôn theo lịch. Mỗi từ tính tối đa một

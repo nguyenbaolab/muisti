@@ -167,6 +167,20 @@ export function recentPace(
   }
 }
 
+/**
+ * A deck paused for longer than FORECAST_LOG_DAYS has no entries left to read; its progress
+ * rows still show that it was studied, just not lately.
+ */
+function pausedSinceBeforeWindow(rows: ProgressInput[], today: string): boolean {
+  const lastReviews = rows.flatMap((row) =>
+    row.last_reviewed_at ? [helsinkiIsoDate(new Date(row.last_reviewed_at))] : [],
+  )
+  return (
+    lastReviews.length > 0 &&
+    lastReviews.every((date) => isoDayDiff(date, today) > FORECAST_WINDOW_DAYS)
+  )
+}
+
 /** Spread study days evenly; day 0 (today) is one of them. */
 function isStudyDay(day: number, share: number): boolean {
   return Math.floor(day * share + 1e-9) > Math.floor((day - 1) * share + 1e-9)
@@ -227,7 +241,10 @@ export function deckProgress(
     return { ...base, allStarted: startedDone, allGraduated: graduatedDone }
   }
   const pace = recentPace(entries, today)
-  if (typeof pace === 'string') return unknown(pace)
+  if (typeof pace === 'string') {
+    const paused = entries.length === 0 && pausedSinceBeforeWindow(rows, today)
+    return unknown(paused ? 'no-recent-study' : pace)
+  }
   if (notStarted > 0 && pace.newWords === 0) return unknown('no-recent-new-words')
 
   const result = simulateDeck({

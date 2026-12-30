@@ -145,6 +145,16 @@ describe('forecast', () => {
     assert.equal(recentPace(entries([20]), today), 'no-recent-study')
   })
 
+  it('says a long-paused deck was not studied lately, not that data is missing', () => {
+    const rows = progress(20, 4).map((row) => ({ ...row, last_reviewed_at: `${ago(40)}T10:00:00Z` }))
+    const result = deckProgress(deck, rows, [], today)
+    assert.deepEqual(result.allStarted, { kind: 'unknown', reason: 'no-recent-study' })
+
+    // Reviewed lately but with no log entry: there is simply not enough data.
+    const recent = deckProgress(deck, progress(20, 4), [], today)
+    assert.deepEqual(recent.allStarted, { kind: 'unknown', reason: 'not-enough-data' })
+  })
+
   it('gives no date when nothing new was started lately', () => {
     const result = deckProgress(deck, progress(20, 4), entries(fortnight, 10, 0), today)
     assert.deepEqual(result.allStarted, { kind: 'unknown', reason: 'no-recent-new-words' })
