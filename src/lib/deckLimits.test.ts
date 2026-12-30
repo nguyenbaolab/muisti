@@ -49,7 +49,7 @@ describe('active pool size limits', () => {
   it('keeps the start-review pool hint exact', () => {
     assert.equal(
       DECK_START_REVIEW_POOL_HINT,
-      'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới cho đủ số từ học cùng lúc của deck.',
+      'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới khi còn chỗ: tối đa 7 từ mỗi ngày sau đợt đầu.',
     )
   })
 })

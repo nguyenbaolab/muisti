@@ -1,3 +1,6 @@
+import { MAX_NEW_WORDS_PER_DAY } from './newWords'
+import { DECK_SESSION_LIMIT } from './sessionLimits'
+
 /** Inclusive bounds for decks.active_pool_size. Matches the CHECK in schema.sql. */
 export const ACTIVE_POOL_SIZE_MIN = 10
 export const ACTIVE_POOL_SIZE_MAX = 30
@@ -25,4 +28,4 @@ export function activePoolSizeRangeMessage(): string {
 
 /** Shown next to the active-pool-size control. Keep this copy exact. */
 export const DECK_START_REVIEW_POOL_HINT =
-  'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới cho đủ số từ học cùng lúc của deck.'
+  `Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ: tối đa ${MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu.`

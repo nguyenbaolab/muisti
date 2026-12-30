@@ -35,3 +35,25 @@ Trên trang **Decks**, bấm nút xanh **Luyện file tự do**:
 3. Luyện trong phiên hiện tại.
 
 **Không** lưu vào deck, **không** ảnh hưởng lịch ôn SRS. Đóng trang hoặc xong phiên là hết — chỉ luyện tạm.
+
+---
+
+## When new words are added
+
+New words are added when you press **Bắt đầu ôn tập** inside a deck (not on the mixed **Ôn tập** page).
+
+- The first time, the deck gets as many words as its "Số từ học cùng lúc" setting.
+- After that, a word makes room for a new one once its next review is 7 days or more away.
+- At most 7 new words are added per deck per day (Finnish time).
+- While more than 20 words of the deck are waiting for review, no new ones are added.
+
+---
+
+## Your progress on the home page
+
+**Tiến độ học** shows only your own numbers: new words and reviews in the last 7 days, days studied in the last 30, a weekly chart, and for each deck how much you have learned and started.
+
+- The two dates per deck are estimates (**dự kiến**). They follow how many days you studied in the last 14, and assume you finish full review sessions on those days and get about 8 of 10 reviews right first time.
+- **Chưa đủ dữ liệu** means the deck has less than 7 days of history.
+- A review counts once per word per day. Extra practice, Level 2 practice and file practice are not counted.
+

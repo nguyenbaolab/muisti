@@ -4,6 +4,28 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## New-word cap: simultaneous starts and other time zones (PR #12 review)
+**Date:** 2026-12-30
+**Status:** Done
+
+- Two sessions starting at once could each add 7 words. New words are now taken in a fixed per-user order, so the second insert hits the unique constraint.
+- A device outside Finland could add 14 in one Helsinki day. «New today» now also counts `new` study log entries, and dates unreviewed rows from the device date at the start of the Helsinki day.
+- A deck paused for more than 28 days now says it was not studied lately; the forecast note states its full-session assumption.
+- Tests: `enrollNewWords.limits.test.ts` (five failed before the fix). Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
+## New-word rule and study progress on the home page
+**Date:** 2026-12-30
+**Status:** Done
+
+- A word now holds a pool slot only while `interval_days < 7`; at most 7 new words per deck per Helsinki day after the first batch; none while more than 20 words are due. `srs.ts`, the session cap and stored progress are unchanged.
+- The home page has a «Tiến độ học» block with the signed-in user's totals, a weekly chart and per-deck expected finish dates. No database change.
+- `scripts/simulate-new-words.ts` compares the old and new rules.
+- Tests: `newWords`, `enrollNewWords`, `learningProgress`, `learningProgressData`, `learningProgressView.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## Study log: fix practice tests, midnight dates, and jsdom engines
 **Date:** 2026-12-27
 **Status:** Done

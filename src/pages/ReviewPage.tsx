@@ -4,6 +4,8 @@ import { Button, buttonPrimaryClassName, buttonSecondaryClassName } from '../com
 import { Input } from '../components/Input'
 import { backLinkClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
+import { enrollNewWords } from '../lib/enrollNewWords'
+import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
 import { DECK_SESSION_LIMIT, MIX_SESSION_LIMIT } from '../lib/sessionLimits'
 import {
   advanceSession,
@@ -31,7 +33,6 @@ type ProgressJoinRow = {
 }
 
 const LOAD_ERROR_COPY = 'Không tải được dữ liệu ôn tập. Thử lại sau.'
-const ENROLL_ERROR_COPY = 'Không thêm được từ mới. Thử lại sau.'
 const EXTRA_MODE_LABEL = 'Ôn thêm, không tính vào lịch'
 
 const mutedTextClassName =
@@ -101,104 +102,6 @@ function mapQueueRow(row: ProgressJoinRow): ReviewQueueItem | null {
     intervalDays: row.interval_days,
     reviewCount: row.review_count,
   }
-}
-
-/** Schema defaults on user_vocab_progress: ease_factor 2.5, interval_days 0, review_count 0. */
-const ENROLL_EASE_FACTOR = 2.5
-const ENROLL_INTERVAL_DAYS = 0
-const ENROLL_REVIEW_COUNT = 0
-
-async function enrollActivePool(
-  userId: string,
-  deckId: string,
-  todayIso: string,
-): Promise<{ fatalError: string | null; enrolledCount: number }> {
-  const { data: deckData, error: deckError } = await supabase
-    .from('decks')
-    .select('active_pool_size')
-    .eq('id', deckId)
-    .single()
-
-  if (deckError) {
-    console.error('enrollActivePool: deck', deckError)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
-  }
-
-  const poolSize = deckData?.active_pool_size as number
-
-  const { data: activeRows, error: activeError } = await supabase
-    .from('user_vocab_progress')
-    .select('id, vocab_items!inner(deck_id)')
-    .eq('user_id', userId)
-    .eq('vocab_items.deck_id', deckId)
-    .lt('interval_days', 30)
-
-  if (activeError) {
-    console.error('enrollActivePool: active', activeError)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
-  }
-
-  const activeCount = (activeRows ?? []).length
-  const needed = poolSize - activeCount
-  if (needed <= 0) {
-    return { fatalError: null, enrolledCount: 0 }
-  }
-
-  const { data: existingProgress, error: existingError } = await supabase
-    .from('user_vocab_progress')
-    .select('vocab_item_id, vocab_items!inner(deck_id)')
-    .eq('user_id', userId)
-    .eq('vocab_items.deck_id', deckId)
-
-  const { data: allVocabItems, error: vocabIdsError } = await supabase
-    .from('vocab_items')
-    .select('id')
-    .eq('deck_id', deckId)
-
-  if (existingError) {
-    console.error('enrollActivePool: existing', existingError)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
-  }
-  if (vocabIdsError) {
-    console.error('enrollActivePool: vocabIds', vocabIdsError)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
-  }
-
-  const enrolled = new Set(
-    ((existingProgress ?? []) as { vocab_item_id: string }[]).map((row) => row.vocab_item_id),
-  )
-  const candidates = shuffle(
-    ((allVocabItems ?? []) as { id: string }[])
-      .map((row) => row.id)
-      .filter((id) => !enrolled.has(id)),
-  )
-  const selected = candidates.slice(0, needed)
-  if (selected.length === 0) {
-    return { fatalError: null, enrolledCount: 0 }
-  }
-
-  const rowsToInsert = selected.map((vocabItemId) => ({
-    user_id: userId,
-    vocab_item_id: vocabItemId,
-    ease_factor: ENROLL_EASE_FACTOR,
-    interval_days: ENROLL_INTERVAL_DAYS,
-    due_date: todayIso,
-    review_count: ENROLL_REVIEW_COUNT,
-  }))
-
-  const { error: insertError } = await supabase.from('user_vocab_progress').insert(rowsToInsert)
-
-  if (insertError) {
-    // Concurrent tab may have already inserted the same (user_id, vocab_item_id).
-    // Unique violation (23505) is expected then — continue; due queue still works.
-    if (insertError.code === '23505') {
-      return { fatalError: null, enrolledCount: 0 }
-    }
-    console.error('enrollActivePool: insert', insertError)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
-  }
-
-  return { fatalError: null, enrolledCount: rowsToInsert.length }
 }
 
 export function ReviewPage() {
@@ -389,7 +292,11 @@ export function ReviewPage() {
     const today = todayLocalIsoDate()
 
     if (scopedDeckId && !extraMode) {
-      const enroll = await enrollActivePool(user.id, scopedDeckId, today)
+      const enroll = await enrollNewWords(supabase, {
+        userId: user.id,
+        deckId: scopedDeckId,
+        todayIso: today,
+      })
       if (enroll.fatalError) {
         setError(enroll.fatalError)
         setPageState('setup')
@@ -744,7 +651,7 @@ export function ReviewPage() {
           {extraMode
             ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
             : scopedDeckId
-              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới cho đủ số từ học cùng lúc.`
+              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (tối đa ${MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu).`
               : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
         </p>
 

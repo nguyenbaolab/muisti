@@ -4,6 +4,20 @@ Ghi theo thời gian, mới nhất ở trên. Mỗi entry: tên ngắn, ngày, q
 
 ---
 
+## New words: slot under 7 days, 7 a day, none over 20 due
+
+**Date:** 2026-12-30
+
+**Decision:** A word holds an active-pool slot only while `interval_days < 7` (was `< 30`). After a deck's first batch, at most 7 new words per deck per Europe/Helsinki day, and none while more than 20 words of the deck are due. The first batch fills the pool. `srs.ts`, the 20-word session cap and existing progress are unchanged.
+
+**Why:** Under the old rule a word kept its slot for about two weeks, so a 200-word deck took most of a year to start. The cap was first set to 10; simulation showed a pool-30 learner who skips days and then clears everything reaching 72 words in a day, so the owner chose 7 (worst case about 60).
+
+**Holding the cap without a migration:** new words are taken in a fixed per-user order, so two sessions starting at once insert the same words and the unique constraint rejects the second batch. «New today» also reads the study log, because on a device outside Finland a word can be reviewed twice in one Helsinki day and its progress row no longer shows it was new.
+
+**Scope:** `src/lib/newWords.ts`, `src/lib/enrollNewWords.ts`, `ReviewPage`, UI copy. No database change.
+
+---
+
 ## Parser bỏ qua dòng trống ở mọi vị trí; báo lỗi upload chỉ rõ cách sửa
 
 **Ngày:** 2026-11-25

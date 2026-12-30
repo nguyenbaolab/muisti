@@ -160,7 +160,7 @@ Lỗi / sai lệch đã biết. Đánh số từ **KI-001**. Entry mới ở đ�
 **File liên quan:** `src/pages/HomePage.tsx`, `src/pages/ReviewPage.tsx`  
 **Liên quan:** KI-028
 
-**Mô tả:** Tick suy ra `dueCount === 0` + có `last_reviewed_at` hôm nay (local). «Bắt đầu ôn tập» trên `/review/:deckId` gọi `enrollActivePool` khi pool còn chỗ — từ mới `due_date = hôm nay`. Quay Home: `dueCount > 0`, hàng chuyển «Chưa xong». Home không ghi tick; không undo tay được vì indicator không tương tác.
+**Mô tả:** Tick suy ra `dueCount === 0` + có `last_reviewed_at` hôm nay (local). «Bắt đầu ôn tập» trên `/review/:deckId` gọi `enrollNewWords` khi pool còn chỗ — từ mới `due_date = hôm nay`. Quay Home: `dueCount > 0`, hàng chuyển «Chưa xong». Home không ghi tick; không undo tay được vì indicator không tương tác.
 
 **Cách tái hiện:** Deck vừa ôn hết due hôm nay (tick), còn từ chưa enroll và slot pool; bấm «Bắt đầu ôn tập»; về `/`.
 

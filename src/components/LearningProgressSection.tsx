@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react'
+import { helsinkiIsoDate } from '../lib/helsinkiDate'
+import { loadLearningProgress, type LearningProgress } from '../lib/learningProgressData'
+import { supabase } from '../lib/supabase'
+import { LearningProgressView } from './LearningProgressView'
+
+type State =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; progress: LearningProgress }
+
+/** Home page block. Loads on its own, so a failure here leaves the rest of the page working. */
+export function LearningProgressSection() {
+  const [state, setState] = useState<State>({ status: 'loading' })
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function load() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+        if (!user) throw new Error('Not signed in')
+        const progress = await loadLearningProgress(supabase, user.id, helsinkiIsoDate())
+        if (!cancelled) setState({ status: 'ready', progress })
+      } catch (err) {
+        console.error('learning progress: load failed', err)
+        if (!cancelled) setState({ status: 'error' })
+      }
+    }
+
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return (
+    <section aria-labelledby="learning-progress-heading" className="mt-14">
+      <h2 id="learning-progress-heading">Tiến độ học</h2>
+      {state.status === 'loading' ? (
+        <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+          Đang tải tiến độ…
+        </p>
+      ) : state.status === 'error' ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+          Không tải được tiến độ học.
+        </p>
+      ) : (
+        <LearningProgressView progress={state.progress} />
+      )}
+    </section>
+  )
+}
