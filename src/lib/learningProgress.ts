@@ -28,6 +28,8 @@ export type DeckInput = {
   id: string
   name: string
   poolSize: number
+  /** New words per day the forecast uses: the number in force from tomorrow. */
+  newPerDay: number
   totalWords: number
 }
 
@@ -266,6 +268,7 @@ export function deckProgress(
     cards: rows.map((row) => toSimCard(row, today)),
     notStarted,
     poolSize: deck.poolSize,
+    perDay: deck.newPerDay,
     horizonDays: FORECAST_HORIZON_DAYS,
     sessionsOnDay: (day) =>
       isStudyDay(day, pace.studyDayShare) ? pace.sessionsPerStudyDay : 0,

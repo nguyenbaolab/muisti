@@ -1,0 +1,106 @@
+import { useState } from 'react'
+import {
+  dailyNewWordsMessage,
+  saveDailyNewWords,
+  type DailyNewWords,
+} from '../lib/dailyNewWords'
+import { createLatestWinsSave } from '../lib/latestWinsSave'
+import { NEW_WORDS_PER_DAY_MAX, NEW_WORDS_PER_DAY_MIN } from '../lib/newWords'
+import { supabase } from '../lib/supabase'
+
+const CHOICES = Array.from(
+  { length: NEW_WORDS_PER_DAY_MAX - NEW_WORDS_PER_DAY_MIN + 1 },
+  (_, i) => NEW_WORDS_PER_DAY_MIN + i,
+)
+
+type DailyNewWordsControlProps = {
+  deckId: string
+  deckName: string
+  userId: string
+  value: DailyNewWords
+  /** decks.active_pool_size, which can hold new words back. */
+  poolSize: number
+  onSaved: (next: DailyNewWords) => void
+}
+
+/** «Số từ mới mỗi ngày»: the signed-in user's own number for one deck, saved on change. */
+export function DailyNewWordsControl({
+  deckId,
+  deckName,
+  userId,
+  value,
+  poolSize,
+  onSaved,
+}: DailyNewWordsControlProps) {
+  const [draft, setDraft] = useState(value.next)
+  const [error, setError] = useState<string | null>(null)
+  const [justSaved, setJustSaved] = useState(false)
+  // One saver for the life of the control, so quick changes reach the database in order.
+  const [{ saver, latest }] = useState(() => {
+    const latest = { value }
+    const saver = createLatestWinsSave<number>(async (words) => {
+      const result = await saveDailyNewWords(supabase, { userId, deckId, words })
+      if (result.error === null) latest.value = result.saved
+      return result
+    })
+    saver.setLastSaved(value.next)
+    return { saver, latest }
+  })
+
+  async function handleChange(words: number) {
+    setDraft(words)
+    setError(null)
+    setJustSaved(false)
+    const result = await saver.request(words)
+    if (result.error) {
+      setDraft(latest.value.next)
+      setError(`${result.error} Vẫn giữ ${latest.value.next} từ.`)
+    } else {
+      setDraft(result.applied ?? latest.value.next)
+      setJustSaved(true)
+    }
+    onSaved(latest.value)
+  }
+
+  const inputId = `deck-new-words-${deckId}`
+  const changes = value.today !== value.next
+  const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
+
+  return (
+    <div className="flex min-w-0 flex-col items-stretch gap-1">
+      <label htmlFor={inputId} className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${muted}`}>
+        <span>Số từ mới mỗi ngày</span>
+        <select
+          id={inputId}
+          value={draft}
+          aria-label={`Số từ mới mỗi ngày cho deck ${deckName}`}
+          onChange={(event) => void handleChange(Number(event.target.value))}
+          className="w-16 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
+        >
+          {CHOICES.map((choice) => (
+            <option key={choice} value={choice}>
+              {choice}
+            </option>
+          ))}
+        </select>
+      </label>
+      {/* Always present, so screen readers announce what appears in it. */}
+      <p role="status" className={`max-w-xs text-xs ${muted}`}>
+        {changes || justSaved ? dailyNewWordsMessage(value) : ''}
+      </p>
+      {value.next > poolSize ? (
+        <p className={`max-w-xs text-xs ${muted}`}>
+          Có thể thêm ít hơn {value.next} từ vì số từ học cùng lúc là {poolSize}.
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          role="alert"
+          className="max-w-xs text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]"
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}

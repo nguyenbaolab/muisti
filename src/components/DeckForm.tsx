@@ -1,6 +1,5 @@
 import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import {
-  MAX_NEW_WORDS_PER_DAY,
   NEW_WORD_DUE_BACKLOG_LIMIT,
   NEW_WORD_SLOT_INTERVAL_DAYS,
 } from '../lib/newWords'
@@ -107,7 +106,7 @@ export function DeckForm({
           {DECK_START_REVIEW_POOL_HINT}
         </p>
         <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Sau đợt đầu, mỗi ngày thêm tối đa {MAX_NEW_WORDS_PER_DAY} từ; khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm.
+          Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm. «Số từ mới mỗi ngày» chỉnh ở trang Decks.
         </p>
         {showEditPoolHint ? (
           <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">

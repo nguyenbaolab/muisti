@@ -184,7 +184,7 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
 
       <p className={`mt-6 text-xs ${muted}`}>
         Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
-        thêm từ mới. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
+        thêm từ mới, với số từ mới mỗi ngày áp dụng từ ngày mai. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
         phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
         hơn. “Nhớ hết” và “thuộc hết” là ngày mà từ nào cũng đã từng đạt mức đó; vài từ vẫn có thể
         quên và cần ôn lại.

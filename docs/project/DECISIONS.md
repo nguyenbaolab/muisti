@@ -4,6 +4,22 @@ Ghi theo thời gian, mới nhất ở trên. Mỗi entry: tên ngắn, ngày, q
 
 ---
 
+## Each learner sets new words a day, from the next day; the due limit goes from 20 to 30
+
+**Date:** 2026-12-30
+
+**Decision:** The daily cap on new words is now per user and per deck (1–20, default 7). A saved number applies from the next Europe/Helsinki day. New words stop only while more than 30 words of the deck are due (was 20). The first batch, the 7-day slot rule, the pool size, the 20-word session cap and `srs.ts` are unchanged.
+
+**Why:** The owner wants learners to set their own pace. Applying it the next day means a change cannot add more words in a day already under way.
+
+**Storage:** one new table, `deck_new_word_settings`, holding the last saved number, the number it replaces and the save time. A trigger sets the last two from the server clock; `my_new_word_limits()` picks today's number with the server's Helsinki date. There is no delete policy, because deleting a row would bring 7 back at once. Before the migration is run the app uses 7 and saving fails with a message.
+
+**Not checked:** `scripts/simulate-new-words.ts` (study every day, 7 new words) shows the same daily review peaks at 20 and 30 due. It does not model skipped days or a higher daily number, so the «about 60 words a day» figure below is not re-established.
+
+**Scope:** `newWords.ts`, `dailyNewWords.ts`, `enrollNewWords.ts`, the forecast, `/decks`, the deck and review pages, migration `20261230_013`.
+
+---
+
 ## Three word levels; «Đã thuộc» moves from 30 to 21 days
 
 **Date:** 2026-12-30

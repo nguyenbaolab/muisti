@@ -16,6 +16,8 @@ function fakeClient(fake: Fake) {
   const inserted: Record<string, unknown>[] = []
   const tables: string[] = []
   const client = {
+    // No saved number: the default applies.
+    rpc: () => Promise.resolve({ data: [], error: null }),
     from(table: string) {
       tables.push(table)
       const result =
@@ -101,12 +103,17 @@ describe('enrollNewWords', () => {
     )
   })
 
-  it('writes nothing and does not list the deck when the pool is full', async () => {
-    const { client, inserted, tables } = fakeClient({ progress: started(20, 4) })
+  it('writes nothing and names the pool when it is full', async () => {
+    const { client, inserted } = fakeClient({ progress: started(20, 4) })
     const result = await enrollNewWords(client, args)
     assert.equal(result.enrolledCount, 0)
     assert.equal(inserted.length, 0)
-    assert.equal(tables.includes('vocab_items'), false)
+    assert.deepEqual(result.block, { kind: 'pool', poolSize: 20, freeSlots: 0 })
+  })
+
+  it('says nothing about a full pool when no word is left to start', async () => {
+    const { client } = fakeClient({ progress: started(20, 4), vocabCount: 20 })
+    assert.deepEqual(await enrollNewWords(client, args), { fatalError: null, enrolledCount: 0 })
   })
 
   it('treats a unique violation as another tab having enrolled, anything else as fatal', async () => {

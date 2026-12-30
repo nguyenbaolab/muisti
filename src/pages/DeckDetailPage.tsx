@@ -6,7 +6,14 @@ import { TabPanel, Tabs } from '../components/Tabs'
 import { VocabCardRow } from '../components/VocabCardRow'
 import { VocabSelectionBar } from '../components/VocabSelectionBar'
 import { backLinkBlockClassName } from '../components/linkClasses'
-import { MAX_NEW_WORDS_PER_DAY } from '../lib/newWords'
+import {
+  DEFAULT_DAILY_NEW_WORDS,
+  loadDailyNewWords,
+  newWordBlockMessage,
+  type DailyNewWords,
+} from '../lib/dailyNewWords'
+import { helsinkiIsoDate } from '../lib/helsinkiDate'
+import { countNewWords, newWordBlock } from '../lib/newWords'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
@@ -29,8 +36,12 @@ type ProgressRow = {
   vocab_item_id: string
   interval_days: number
   due_date: string
+  review_count: number
   last_reviewed_at: string | null
 }
+
+/** What the new-word rule needs besides the progress rows. */
+type NewWordInfo = { daily: DailyNewWords; loggedNewIds: string[] }
 
 type WordRow = VocabRow & {
   status: WordStatus
@@ -60,9 +71,36 @@ function wordsWithProgress(vocabItems: VocabRow[], progress: ProgressRow[]): Wor
 function fetchDeckProgress(userId: string, deckId: string) {
   return supabase
     .from('user_vocab_progress')
-    .select('vocab_item_id, interval_days, due_date, last_reviewed_at, vocab_items!inner(deck_id)')
+    .select(
+      'vocab_item_id, interval_days, due_date, review_count, last_reviewed_at, vocab_items!inner(deck_id)',
+    )
     .eq('user_id', userId)
     .eq('vocab_items.deck_id', deckId)
+}
+
+/** Null when today's number cannot be read: the page then shows no number rather than a guess. */
+async function fetchNewWordInfo(userId: string, deckId: string): Promise<NewWordInfo | null> {
+  const [{ limits, error }, log] = await Promise.all([
+    loadDailyNewWords(supabase),
+    supabase
+      .from('study_log')
+      .select('vocab_item_id')
+      .eq('user_id', userId)
+      .eq('deck_id', deckId)
+      .eq('log_date', helsinkiIsoDate())
+      .eq('label', 'new'),
+  ])
+  if (error) {
+    console.error('DeckDetailPage: daily new words', error)
+    return null
+  }
+  if (log.error) console.error('DeckDetailPage: study log', log.error)
+  return {
+    daily: limits.get(deckId) ?? DEFAULT_DAILY_NEW_WORDS,
+    loggedNewIds: ((log.data ?? []) as { vocab_item_id: string | null }[]).flatMap((row) =>
+      row.vocab_item_id ? [row.vocab_item_id] : [],
+    ),
+  }
 }
 
 export function DeckDetailPage() {
@@ -74,6 +112,7 @@ export function DeckDetailPage() {
   const [deck, setDeck] = useState<Deck | null>(null)
   const [words, setWords] = useState<WordRow[]>([])
   const [progressRows, setProgressRows] = useState<ProgressRow[]>([])
+  const [newWordInfo, setNewWordInfo] = useState<NewWordInfo | null>(null)
   const [activeTab, setActiveTab] = useState<ActiveTab>('words')
   const [resetting, setResetting] = useState(false)
   const [editingWordId, setEditingWordId] = useState<string | null>(null)
@@ -130,13 +169,14 @@ export function DeckDetailPage() {
         return
       }
 
-      const [vocabResult, progressResult] = await Promise.all([
+      const [vocabResult, progressResult, info] = await Promise.all([
         supabase
           .from('vocab_items')
           .select('id, finnish_word, translation')
           .eq('deck_id', id)
           .order('created_at', { ascending: true }),
         fetchDeckProgress(user.id, id),
+        fetchNewWordInfo(user.id, id),
       ])
 
       if (cancelled) return
@@ -152,6 +192,7 @@ export function DeckDetailPage() {
 
       setDeck(loadedDeck)
       setProgressRows(progress)
+      setNewWordInfo(info)
       setWords(wordsWithProgress(vocabItems, progress))
       setActionError(null)
       setSelecting(false)
@@ -377,6 +418,18 @@ export function DeckDetailPage() {
     totalWords,
     progressRows.map((p) => p.interval_days),
   )
+  const newWordsBlocked = newWordInfo
+    ? newWordBlock(
+        countNewWords(progressRows, {
+          poolSize: deck.active_pool_size,
+          perDay: newWordInfo.daily.today,
+          localToday: today,
+          now: new Date(),
+          loggedNewIds: newWordInfo.loggedNewIds,
+        }),
+        notEnrolledCount,
+      )
+    : null
   const startedLabel = new Date(deck.created_at).toLocaleDateString('vi-VN')
   const reviewedDates = new Set(
     progressRows
@@ -441,8 +494,14 @@ export function DeckDetailPage() {
         }
       />
       <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (tối đa {MAX_NEW_WORDS_PER_DAY} từ mỗi ngày sau đợt đầu).
+        Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (sau đợt đầu, tối đa{' '}
+        {newWordInfo ? `${newWordInfo.daily.today} từ hôm nay` : 'bằng số từ mới mỗi ngày của deck'}).
       </p>
+      {newWordsBlocked ? (
+        <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+          {newWordBlockMessage(newWordsBlocked, 'now')}
+        </p>
+      ) : null}
       {showExtraPractice ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           Bạn đã ôn xong bài hôm nay. "Ôn thêm" cho bạn luyện các từ đang học sắp đến hạn. Kết quả

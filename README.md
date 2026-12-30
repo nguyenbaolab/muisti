@@ -8,7 +8,7 @@ A spaced-repetition web app for learning Finnish vocabulary from decks you uploa
 
 - **Upload your own decks** – plain-text or CSV files, one `finnish_word;meaning` pair per line (max 500 non-blank lines). Parsing is pure code, no AI, and bad lines are reported with how to fix them.
 - **Spaced repetition** – a simplified, three-level SM-2-style scheduler. Progress is tracked per user.
-- **Active pool** – each deck limits how many fresh words are in learning at once (10–30, configurable per deck). A word frees its slot once its interval reaches 7 days; at most 7 new words are added per deck per day, and none while more than 20 words are due.
+- **Active pool** – each deck limits how many fresh words are in learning at once (10–30, configurable per deck). A word frees its slot once its interval reaches 7 days; each learner chooses how many new words a deck adds per day (1–20, default 7, applied from the next day in Finnish time), and none are added while more than 30 words are due.
 - **Study progress** – the home page shows your own recent activity, how far each deck is, and expected finish dates.
 - **Review sessions** – per-deck and mixed review of due words, plus an "extra" session for words that are not yet due.
 - **Level 2 practice** – AI-generated fill-in-the-blank and multiple-choice exercises (via the Claude API from a Cloudflare Worker), with a daily per-user quota.

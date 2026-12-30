@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { helsinkiIsoDate } from './helsinkiDate'
-import { newWordsToAdd, type NewWordProgressRow } from './newWords'
+import { DEFAULT_DAILY_NEW_WORDS, loadDailyNewWords } from './dailyNewWords'
+import {
+  countNewWords,
+  newWordBlock,
+  planNewWords,
+  type NewWordBlock,
+  type NewWordProgressRow,
+} from './newWords'
 
 export const ENROLL_ERROR_COPY = 'Không thêm được từ mới. Thử lại sau.'
 
@@ -12,7 +19,12 @@ const ENROLL_REVIEW_COUNT = 0
 /** Postgres unique_violation: another tab enrolled the same word first. */
 const UNIQUE_VIOLATION = '23505'
 
-export type EnrollResult = { fatalError: string | null; enrolledCount: number }
+export type EnrollResult = {
+  fatalError: string | null
+  enrolledCount: number
+  /** Set when fewer words were added than today's number allows. */
+  block?: NewWordBlock
+}
 
 /** FNV-1a with a final mix: a number that spreads words evenly and is the same every time. */
 function orderKey(userId: string, wordId: string): number {
@@ -42,7 +54,7 @@ export function newWordOrder(userId: string, wordIds: string[]): string[] {
  * A deck is limited to 500 words on upload, so one request returns all of its progress rows.
  */
 export async function enrollNewWords(
-  client: Pick<SupabaseClient, 'from'>,
+  client: Pick<SupabaseClient, 'from' | 'rpc'>,
   args: {
     userId: string
     deckId: string
@@ -76,6 +88,15 @@ export async function enrollNewWords(
   const progress = (progressData ?? []) as unknown as NewWordProgressRow[]
   const now = args.now ?? new Date()
 
+  // The user's own daily number. The first batch ignores it. Failing to read it stops the
+  // enrollment: the default could add more words than the user chose.
+  let perDay = DEFAULT_DAILY_NEW_WORDS.today
+  if (progress.length > 0) {
+    const { limits, error: limitError } = await loadDailyNewWords(client)
+    if (limitError) return fail('daily limit', limitError)
+    perDay = limits.get(args.deckId)?.today ?? perDay
+  }
+
   // Words first studied this Helsinki day, which the progress rows can lose track of on a
   // device outside Finland. A deck with no progress gets its first batch whatever the log says.
   let loggedNewIds: string[] = []
@@ -94,26 +115,41 @@ export async function enrollNewWords(
     )
   }
 
-  const needed = newWordsToAdd(progress, {
+  const counts = countNewWords(progress, {
     poolSize: deckData?.active_pool_size as number,
+    perDay,
     localToday: args.todayIso,
     now,
     loggedNewIds,
   })
-  if (needed <= 0) return none
+  const needed = planNewWords(counts)
+  // With nothing to add, the word list is only needed to tell whether something is holding
+  // words back: assume one is left and see.
+  if (needed <= 0 && !newWordBlock(counts, 1)) return none
 
   const { data: vocabData, error: vocabError } = await client
     .from('vocab_items')
     .select('id')
     .eq('deck_id', args.deckId)
-  if (vocabError) return fail('vocabIds', vocabError)
+  if (vocabError) {
+    if (needed > 0) return fail('vocabIds', vocabError)
+    // Only the explanation is lost.
+    console.error('enrollNewWords: vocabIds', vocabError)
+    return none
+  }
 
   const enrolled = new Set(progress.map((row) => row.vocab_item_id))
   const candidates = ((vocabData ?? []) as { id: string }[])
     .map((row) => row.id)
     .filter((id) => !enrolled.has(id))
+  const block = newWordBlock(counts, candidates.length)
+  const done = (enrolledCount: number): EnrollResult => ({
+    fatalError: null,
+    enrolledCount,
+    ...(block ? { block } : {}),
+  })
   const selected = newWordOrder(args.userId, candidates).slice(0, needed)
-  if (selected.length === 0) return none
+  if (selected.length === 0) return done(0)
 
   const rows = selected.map((vocabItemId) => ({
     user_id: args.userId,
@@ -131,5 +167,5 @@ export async function enrollNewWords(
     return fail('insert', insertError)
   }
 
-  return { fatalError: null, enrolledCount: rows.length }
+  return done(rows.length)
 }

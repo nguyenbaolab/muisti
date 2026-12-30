@@ -1,4 +1,5 @@
 import type { StudyLogDay } from '../types/database'
+import { DEFAULT_DAILY_NEW_WORDS, loadDailyNewWords } from './dailyNewWords'
 import { addIsoDays } from './helsinkiDate'
 import {
   FORECAST_LOG_DAYS,
@@ -61,7 +62,7 @@ export async function loadLearningProgress(
   if (!userId) throw new Error('loadLearningProgress needs a user id')
 
   const since = addIsoDays(today, -FORECAST_LOG_DAYS)
-  const [deckRows, progressRows, days, entries] = await Promise.all([
+  const [deckRows, progressRows, days, entries, dailyNewWords] = await Promise.all([
     readAll<DeckRow>((from, to) =>
       client
         .from('decks')
@@ -93,12 +94,15 @@ export async function loadLearningProgress(
         .order('id', { ascending: true })
         .range(from, to),
     ),
+    loadDailyNewWords(client),
   ])
+  if (dailyNewWords.error) throw new Error(dailyNewWords.error.message)
 
   const decks: DeckInput[] = deckRows.map((deck) => ({
     id: deck.id,
     name: deck.name,
     poolSize: deck.active_pool_size,
+    newPerDay: (dailyNewWords.limits.get(deck.id) ?? DEFAULT_DAILY_NEW_WORDS).next,
     totalWords: deck.vocab_items?.[0]?.count ?? 0,
   }))
   const progress: ProgressInput[] = []
