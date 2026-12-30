@@ -6,7 +6,9 @@ import { FileField } from '../components/FileField'
 import { backLinkBlockClassName } from '../components/linkClasses'
 import { ParseErrorList } from '../components/ParseErrorList'
 import { VocabTable } from '../components/VocabTable'
+import { saveDailyNewWords } from '../lib/dailyNewWords'
 import { parseDeckFile, type ParseError, type ValidLine } from '../lib/deckParser'
+import { NEW_WORDS_PER_DAY_DEFAULT } from '../lib/newWords'
 import { VOCAB_FILE_ACCEPT } from '../lib/vocabFile'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
@@ -36,6 +38,7 @@ export function CreateDeckPage() {
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<Deck['visibility']>('private')
   const [activePoolSize, setActivePoolSize] = useState(20)
+  const [newWordsPerDay, setNewWordsPerDay] = useState(NEW_WORDS_PER_DAY_DEFAULT)
   const [validLines, setValidLines] = useState<ValidLine[]>([])
   const [errors, setErrors] = useState<ParseError[]>([])
   const [fileName, setFileName] = useState<string | null>(null)
@@ -141,7 +144,24 @@ export function CreateDeckPage() {
       return
     }
 
-    navigate('/decks', { replace: true, state: { success: `Đã tạo deck «${trimmedName}».` } })
+    // The deck exists from here on, so a failure below leaves the form: saving again would make a
+    // second deck. A deck without a saved number has the default.
+    let warning: string | undefined
+    if (newWordsPerDay !== NEW_WORDS_PER_DAY_DEFAULT) {
+      const result = await saveDailyNewWords(supabase, {
+        userId: user.id,
+        deckId: deck.id as string,
+        words: newWordsPerDay,
+      })
+      if (result.error !== null) {
+        warning = `Deck «${trimmedName}» đã được tạo, nhưng không lưu được số từ mới mỗi ngày (đang là ${NEW_WORDS_PER_DAY_DEFAULT}). Chọn lại số ở deck đó bên dưới, không cần tạo lại deck.`
+      }
+    }
+
+    navigate('/decks', {
+      replace: true,
+      state: { success: `Đã tạo deck «${trimmedName}».`, warning },
+    })
   }
 
   return (
@@ -155,12 +175,21 @@ export function CreateDeckPage() {
 
       <form className="mt-6" onSubmit={(e) => void handleSave(e)}>
         <DeckForm
-          values={{ name, meaningLanguage, description, visibility, activePoolSize }}
+          values={{
+            name,
+            meaningLanguage,
+            description,
+            visibility,
+            activePoolSize,
+            newWordsPerDay,
+          }}
           onNameChange={setName}
           onMeaningLanguageChange={setMeaningLanguage}
           onDescriptionChange={setDescription}
           onVisibilityChange={setVisibility}
           onActivePoolSizeChange={setActivePoolSize}
+          onNewWordsPerDayChange={setNewWordsPerDay}
+          newWordsHint={`Chỉ của riêng bạn. Deck mới tạo: hôm nay là ${NEW_WORDS_PER_DAY_DEFAULT} từ, số bạn chọn ở đây áp dụng từ ngày mai (giờ Phần Lan). Đợt từ đầu tiên lấy theo «Số từ học cùng lúc».`}
           poolSizeValid={poolSizeValid}
           disabled={saving}
           autoFocusName

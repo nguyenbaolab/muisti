@@ -4,6 +4,24 @@ Ghi theo thời gian, mới nhất ở trên. Mỗi entry: tên ngắn, ngày, q
 
 ---
 
+## Today's new words get places in the session; an unreadable daily number stops only enrollment
+
+**Date:** 2026-12-30
+
+**Decision:**
+
+- A deck session still holds 20 words. Today's unreviewed new words are taken first, then the longest overdue. The rest keep their `due_date` and come in the next session. This replaces the note below that new words may spill into a later session.
+- If `my_new_word_limits()` fails, nothing is enrolled and the due words are reviewed. The default is never used instead of a saved number.
+- The daily number is also set in the deck forms. A deck whose number cannot be saved after it is created is not created again: the app leaves the form and says so.
+
+**Why:** Oldest-first alone left the day's new words out of the first session with 21 to 30 words due, although the app had just reported adding them. Blocking the whole session for an unreadable setting stopped reviews that do not depend on it.
+
+**Consequence:** With 20 new words a day, a first session can hold no due words at all; they follow with «Ôn tiếp».
+
+**Scope:** `deckSession.ts`, `ReviewPage`, `enrollNewWords`, `DeckForm`, the create and edit pages. `srs.ts`, the 20-word cap, the 30-word limit, the 7-day rule, existing progress and the database are unchanged.
+
+---
+
 ## Each learner sets new words a day, from the next day; the due limit goes from 20 to 30
 
 **Date:** 2026-12-30

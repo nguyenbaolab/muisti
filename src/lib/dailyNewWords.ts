@@ -25,6 +25,15 @@ export const DEFAULT_DAILY_NEW_WORDS: DailyNewWords = {
   next: NEW_WORDS_PER_DAY_DEFAULT,
 }
 
+/** Every number a learner can choose. */
+export const NEW_WORDS_PER_DAY_CHOICES = Array.from(
+  { length: NEW_WORDS_PER_DAY_MAX - NEW_WORDS_PER_DAY_MIN + 1 },
+  (_, i) => NEW_WORDS_PER_DAY_MIN + i,
+)
+
+export const DAILY_NEW_WORDS_UNREAD_NOTICE =
+  'Chưa thêm từ mới vì không đọc được số từ mới mỗi ngày.'
+
 export const DAILY_NEW_WORDS_SAVE_ERROR = 'Không lưu được số từ mới mỗi ngày. Thử lại sau.'
 
 export function isValidNewWordsPerDay(value: number): boolean {
@@ -80,6 +89,10 @@ export async function saveDailyNewWords(
   // Saved just now, so the number it replaces is still today's.
   const row = data as { words_per_day: number; previous_words_per_day: number }
   return { error: null, saved: { today: row.previous_words_per_day, next: row.words_per_day } }
+}
+
+export function newWordsOverPoolMessage(words: number, poolSize: number): string {
+  return `Có thể thêm ít hơn ${words} từ vì số từ học cùng lúc là ${poolSize}.`
 }
 
 export function dailyNewWordsMessage({ today, next }: DailyNewWords): string {

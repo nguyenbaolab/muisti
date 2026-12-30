@@ -56,10 +56,15 @@ New words are added when you press **Bắt đầu ôn tập** inside a deck (not
 - After that, a word makes room for a new one once its next review is 7 days or more away.
 - At most **Số từ mới mỗi ngày** new words are added per deck per day (Finnish time). It starts at 7.
 - While more than 30 words of the deck are waiting for review, no new ones are added. At exactly 30 they still are.
+- A review session holds at most 20 words. Today's new words get their places first, and the words that have waited longest fill the rest. What does not fit comes in the next session (**Ôn tiếp**). With 20 new words a day, the first session can be all new words.
+- If your number of new words cannot be read, you can still review. No new words are added that time; the screen says so and offers **Thử lại**. After you have answered a word, the button comes back when the session ends.
 
 ### Choosing your number of new words
 
-On **Decks**, beside "Số từ học cùng lúc", pick **Số từ mới mỗi ngày** (1 to 20) for each of your decks. It is your own setting and changes nothing for other people.
+Pick **Số từ mới mỗi ngày** (1 to 20) for each of your decks: on **Decks**, beside "Số từ học cùng lúc", or in the form where you create or edit a deck. It is your own setting and changes nothing for other people.
+
+- A deck you have just created uses 7 today and your number from tomorrow. Its first batch follows "Số từ học cùng lúc".
+- If a new deck is created but the number cannot be saved, you are told on **Decks**. Choose the number there; do not create the deck again.
 
 - A new number applies **from tomorrow**, starting at 0:00 Finnish time. Today still uses the old one. After saving you see for example "Hôm nay: 7 từ. Từ ngày mai: 10 từ."
 - If you change it several times in one day, the last one before midnight counts.

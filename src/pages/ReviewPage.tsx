@@ -5,8 +5,9 @@ import { Input } from '../components/Input'
 import { backLinkClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
 import { enrollNewWords } from '../lib/enrollNewWords'
-import { newWordBlockMessage } from '../lib/dailyNewWords'
-import type { NewWordBlock } from '../lib/newWords'
+import { DAILY_NEW_WORDS_UNREAD_NOTICE, newWordBlockMessage } from '../lib/dailyNewWords'
+import { deckSessionRows } from '../lib/deckSession'
+import { newWordDays, type NewWordBlock } from '../lib/newWords'
 import { DECK_SESSION_LIMIT, MIX_SESSION_LIMIT } from '../lib/sessionLimits'
 import {
   advanceSession,
@@ -132,6 +133,7 @@ export function ReviewPage() {
   const [enrolledCount, setEnrolledCount] = useState(0)
   const [newWordsBlocked, setNewWordsBlocked] = useState<NewWordBlock | null>(null)
   const [remainingDue, setRemainingDue] = useState<number | null>(null)
+  const [limitUnread, setLimitUnread] = useState(false)
   const [deckName, setDeckName] = useState<string | null>(null)
   const [ownerChecked, setOwnerChecked] = useState(() => !scopedDeckId)
   const [initialSessionSize, setInitialSessionSize] = useState(0)
@@ -250,6 +252,7 @@ export function ReviewPage() {
     setEnrolledCount(0)
     setNewWordsBlocked(null)
     setRemainingDue(null)
+    setLimitUnread(false)
     setError(null)
     setCorrectAttempts(0)
     setWrongAttempts(0)
@@ -308,6 +311,7 @@ export function ReviewPage() {
       }
       setEnrolledCount(enroll.enrolledCount)
       setNewWordsBlocked(enroll.block ?? null)
+      setLimitUnread(enroll.limitUnread ?? false)
     }
 
     // Mix: all own due progress rows, no extra deck/visibility join.
@@ -349,15 +353,36 @@ export function ReviewPage() {
       }
     }
 
+    // A deck session keeps places for today's new words, which are the last by due date.
+    const newWordQuery =
+      scopedDeckId && !extraMode
+        ? supabase
+            .from('user_vocab_progress')
+            .select('id, vocab_item_id, ease_factor, interval_days, review_count, vocab_items!inner(*)')
+            .eq('user_id', user.id)
+            .eq('vocab_items.deck_id', scopedDeckId)
+            .eq('review_count', 0)
+            .gte('due_date', newWordDays(new Date()).dayStartLocalDate)
+            .lte('due_date', today)
+            .order('due_date', { ascending: true })
+            .order('id', { ascending: true })
+            .limit(DECK_SESSION_LIMIT)
+        : null
+
     let vocabQuery = supabase.from('vocab_items').select('finnish_word, translation')
     if (scopedDeckId) {
       vocabQuery = vocabQuery.eq('deck_id', scopedDeckId)
     }
 
-    const [progressResult, vocabResult] = await Promise.all([progressQuery, vocabQuery])
+    const [progressResult, vocabResult, newWordResult] = await Promise.all([
+      progressQuery,
+      vocabQuery,
+      newWordQuery,
+    ])
 
-    if (progressResult.error) {
-      console.error(progressResult.error)
+    const progressError = progressResult.error ?? newWordResult?.error
+    if (progressError) {
+      console.error(progressError)
       setError(LOAD_ERROR_COPY)
       setPageState('error')
       return
@@ -369,7 +394,11 @@ export function ReviewPage() {
       return
     }
 
-    const items = ((progressResult.data ?? []) as ProgressJoinRow[])
+    const dueRows = (progressResult.data ?? []) as ProgressJoinRow[]
+    const rows = newWordResult
+      ? deckSessionRows((newWordResult.data ?? []) as ProgressJoinRow[], dueRows, DECK_SESSION_LIMIT)
+      : dueRows
+    const items = rows
       .map(mapQueueRow)
       .filter((item): item is ReviewQueueItem => item !== null)
       .map((item) => ({
@@ -639,6 +668,22 @@ export function ReviewPage() {
   const card = queue[0]
   const startDisabled = enabledForms.length === 0 || (Boolean(scopedDeckId) && !ownerChecked)
 
+  /** Words were not added this time. `retry` starts the session again, so only offer it when
+   * nothing has been answered in the running one. */
+  const unreadNotice = (retry: boolean) =>
+    limitUnread ? (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]" role="alert">
+          {DAILY_NEW_WORDS_UNREAD_NOTICE}
+        </p>
+        {retry ? (
+          <Button type="button" variant="secondary" onClick={() => void startReview()}>
+            Thử lại
+          </Button>
+        ) : null}
+      </div>
+    ) : null
+
   if (pageState === 'setup') {
     const scopeLine =
       reviewMode === 'deck'
@@ -803,6 +848,7 @@ export function ReviewPage() {
                 {newWordBlockMessage(newWordsBlocked, 'session')}
               </div>
             ) : null}
+            {unreadNotice(true)}
           </>
         )}
         <div className="mt-6 flex flex-wrap gap-4">
@@ -862,6 +908,7 @@ export function ReviewPage() {
             {newWordBlockMessage(newWordsBlocked, 'session')}
           </div>
         ) : null}
+        {unreadNotice(true)}
         {extraMode ? (
           <p className={`mt-2 text-sm ${mutedTextClassName}`}>
             Phiên này chỉ để luyện tập. Lịch ôn không đổi.
@@ -959,6 +1006,7 @@ export function ReviewPage() {
       <div className="flex flex-col gap-6">
         <h1 className="sr-only">Ôn tập hôm nay</h1>
         {extraMode ? <div className={extraBadgeClassName}>{EXTRA_MODE_LABEL}</div> : null}
+        {unreadNotice(questionNumber === 1 && !feedback && !saving)}
 
         {sessionTotal > 0 ? (
           <div>

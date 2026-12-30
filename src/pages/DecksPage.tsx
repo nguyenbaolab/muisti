@@ -30,7 +30,8 @@ function isOwned(deck: DeckListRow, userId: string | null): boolean {
 
 export function DecksPage() {
   const location = useLocation()
-  const successMessage = (location.state as { success?: string } | null)?.success
+  const { success: successMessage, warning: warningMessage } =
+    (location.state as { success?: string; warning?: string } | null) ?? {}
 
   const [userId, setUserId] = useState<string | null>(null)
   const [decks, setDecks] = useState<DeckListRow[]>([])
@@ -193,6 +194,11 @@ export function DecksPage() {
           className="mt-4 text-sm text-[var(--color-success)] dark:text-[var(--color-success-dark)]"
         >
           {successMessage}
+        </p>
+      ) : null}
+      {warningMessage ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+          {warningMessage}
         </p>
       ) : null}
       {error ? (

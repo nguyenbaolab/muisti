@@ -4,6 +4,20 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Four fixes after the review of the daily-number change
+**Date:** 2026-12-30
+**Status:** Done in code, not deployed
+
+- Deck pages: a long name is no longer squeezed by the header buttons; below 640px they sit under the name.
+- Review: if the daily number cannot be read, due words are reviewed, no new words are added, and a notice offers «Thử lại».
+- Create and edit deck forms have «Số từ mới mỗi ngày» (1–20). A failed save after creating never leads to a second deck.
+- A deck session keeps places for today's new words, then takes the longest overdue.
+- No migration and no change to `srs.ts`.
+- Not changed: «Tiến độ học» still shows an error when the daily number cannot be read.
+- Tests: `deckHeader.ui`, `deckSession`, `reviewSession.ui`, `deckFormNewWords.ui`, `enrollNewWords.limits`. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## Own number of new words a day; due limit 30
 **Date:** 2026-12-30
 **Status:** Done in code; migration `20261230_013_daily_new_words.sql` not yet run
