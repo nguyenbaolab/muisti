@@ -4,6 +4,7 @@ import { buttonPrimaryClassName } from '../components/Button'
 import { LearningProgressSection } from '../components/LearningProgressSection'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
+import { isGraduated } from '../lib/wordLevels'
 
 const LOW_WORK_THRESHOLD = 10
 const PROGRESS_PAGE_SIZE = 1000
@@ -299,8 +300,8 @@ export function HomePage() {
       const totalWords = ownedDecks.reduce((sum, deck) => sum + vocabCount(deck), 0)
       const enrolledCount = progressRows.length
       const notEnrolledCount = totalWords - enrolledCount
-      const graduatedCount = progressRows.filter((p) => p.interval_days >= 30).length
-      const activeCount = progressRows.filter((p) => p.interval_days < 30).length
+      const graduatedCount = progressRows.filter((p) => isGraduated(p.interval_days)).length
+      const activeCount = progressRows.filter((p) => !isGraduated(p.interval_days)).length
       const dueTodayCount = progressRows.filter((p) => p.due_date <= today).length
 
       let nextSuggestion: HomeSuggestion | null = null

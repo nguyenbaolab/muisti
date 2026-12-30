@@ -51,9 +51,15 @@ New words are added when you press **Bắt đầu ôn tập** inside a deck (not
 
 ## Your progress on the home page
 
-**Tiến độ học** shows only your own numbers: new words and reviews in the last 7 days, days studied in the last 30, a weekly chart, and for each deck how much you have learned and started.
+**Tiến độ học** shows only your own numbers: new words and reviews in the last 7 days, days studied in the last 30, a weekly chart, and for each deck how many of its words you have reached at each of three levels:
 
-- The two dates per deck are estimates (**dự kiến**). They follow how many days you studied in the last 14, and assume you finish full review sessions on those days and get about 8 of 10 reviews right first time.
+- **Đã học**: you have started the word.
+- **Đã nhớ**: its next review is 7 days or more away.
+- **Đã thuộc**: its next review is 21 days or more away. 21 days is a convention, not a guarantee that you will never forget it.
+
+Each level is part of the one before it. A word you forget in a review goes back to **Đã học**. A deck is finished when every word is **Đã thuộc**. Tap **Đã học, đã nhớ, đã thuộc là gì?** for the same explanation in Vietnamese.
+
+- The three dates per deck are estimates (**dự kiến**). They follow how many days you studied in the last 14, and assume you finish full review sessions on those days and get about 8 of 10 reviews right first time.
 - **Chưa đủ dữ liệu** means the deck has less than 7 days of history.
 - A review counts once per word per day. Extra practice, Level 2 practice and file practice are not counted.
 

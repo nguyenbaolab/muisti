@@ -11,11 +11,14 @@ import {
 import type { LearningProgress } from '../lib/learningProgressData'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { WeeklyChart } from './WeeklyChart'
+import { WordLevelsHelp } from './WordLevelsHelp'
 
 const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 const rule = 'border-[var(--color-border)] dark:border-[var(--color-border-dark)]'
-const graduatedFill = 'bg-[var(--color-success)] dark:bg-[var(--color-success-dark)]'
-const learningFill = 'bg-[var(--color-accent)]/60 dark:bg-[var(--color-accent-dark)]/75'
+const learnedFill = 'bg-[var(--color-level-learned)] dark:bg-[var(--color-level-learned-dark)]'
+const rememberedFill =
+  'bg-[var(--color-level-remembered)] dark:bg-[var(--color-level-remembered-dark)]'
+const graduatedFill = 'bg-[var(--color-level-graduated)] dark:bg-[var(--color-level-graduated-dark)]'
 
 function forecastLabel(forecast: ForecastDate): string {
   if (forecast.kind === 'done') return 'Đã xong'
@@ -77,25 +80,46 @@ function Swatch({ fill }: { fill: string }) {
   return <span aria-hidden="true" className={`mr-1.5 inline-block size-2.5 rounded-[2px] ${fill}`} />
 }
 
+/** The three levels in order, lowest first; each count includes the levels after it. */
+function deckLevels(deck: DeckProgress) {
+  return [
+    { name: 'Đã học', count: deck.started, fill: learnedFill },
+    { name: 'Đã nhớ', count: deck.remembered, fill: rememberedFill },
+    { name: 'Đã thuộc', count: deck.graduated, fill: graduatedFill },
+  ]
+}
+
+/** One bar of nested levels: the highest first, then what each lower level adds to it. */
 function Meter({ deck }: { deck: DeckProgress }) {
   const share = (part: number) => (deck.total > 0 ? (part / deck.total) * 100 : 0)
+  const segments = [
+    { fill: graduatedFill, count: deck.graduated },
+    { fill: rememberedFill, count: deck.remembered - deck.graduated },
+    { fill: learnedFill, count: deck.started - deck.remembered },
+  ]
   return (
     <div
       role="img"
-      aria-label={`Đã thuộc ${percentLabel(deck.graduated, deck.total)}, đã bắt đầu học ${percentLabel(deck.started, deck.total)}`}
-      className="mt-2 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]"
+      aria-label={deckLevels(deck)
+        .map((level) => `${level.name} ${percentLabel(level.count, deck.total)}`)
+        .join(', ')}
+      className="mt-2 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]"
     >
-      {deck.graduated > 0 ? (
-        <span className={graduatedFill} style={{ width: `${share(deck.graduated)}%` }} />
-      ) : null}
-      {deck.started > deck.graduated ? (
-        <span className={learningFill} style={{ width: `${share(deck.started - deck.graduated)}%` }} />
-      ) : null}
+      {segments.map(({ fill, count }) =>
+        count > 0 ? (
+          <span key={fill} className={fill} style={{ width: `${share(count)}%` }} />
+        ) : null,
+      )}
     </div>
   )
 }
 
 function DeckRow({ deck }: { deck: DeckProgress }) {
+  const forecasts = [
+    { label: 'Dự kiến học hết từ mới', forecast: deck.allStarted },
+    { label: 'Dự kiến nhớ hết', forecast: deck.allRemembered },
+    { label: 'Dự kiến thuộc hết', forecast: deck.allGraduated },
+  ]
   return (
     <li className={`border-b py-4 last:border-b-0 ${rule}`}>
       <Link
@@ -106,28 +130,24 @@ function DeckRow({ deck }: { deck: DeckProgress }) {
       </Link>
       <Meter deck={deck} />
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <span>
-          <Swatch fill={graduatedFill} />
-          Đã thuộc {percentLabel(deck.graduated, deck.total)}
-        </span>
-        <span>
-          <Swatch fill={learningFill} />
-          Đã bắt đầu học {percentLabel(deck.started, deck.total)}
-        </span>
+        {deckLevels(deck).map((level) => (
+          <span key={level.name}>
+            <Swatch fill={level.fill} />
+            {level.name} {percentLabel(level.count, deck.total)}
+          </span>
+        ))}
       </p>
       <p className={`mt-1 text-sm ${muted}`}>
-        Còn lại trong {deck.total} từ: {deck.notStarted} từ chưa học, {deck.notGraduated} từ chưa
-        thuộc
+        Còn lại trong {deck.total} từ: {deck.notStarted} từ chưa học, {deck.notRemembered} từ chưa
+        nhớ, {deck.notGraduated} từ chưa thuộc
       </p>
-      <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className={`text-xs ${muted}`}>Dự kiến học hết từ mới</dt>
-          <dd className="m-0">{forecastLabel(deck.allStarted)}</dd>
-        </div>
-        <div>
-          <dt className={`text-xs ${muted}`}>Dự kiến thuộc hết</dt>
-          <dd className="m-0">{forecastLabel(deck.allGraduated)}</dd>
-        </div>
+      <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
+        {forecasts.map(({ label, forecast }) => (
+          <div key={label}>
+            <dt className={`text-xs ${muted}`}>{label}</dt>
+            <dd className="m-0">{forecastLabel(forecast)}</dd>
+          </div>
+        ))}
       </dl>
     </li>
   )
@@ -151,6 +171,7 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
       )}
 
       <h3 className="mt-10 mb-0 text-sm font-medium">Deck đang học</h3>
+      <WordLevelsHelp />
       {decks.length === 0 ? (
         <p className={`mt-2 text-sm ${muted}`}>Chưa bắt đầu deck nào.</p>
       ) : (
@@ -165,8 +186,8 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
         Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
         thêm từ mới. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
         phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
-        hơn. “Thuộc hết” là ngày mà từ nào cũng đã từng đạt mức Đã thuộc; vài từ vẫn có thể quên và
-        cần ôn lại.
+        hơn. “Nhớ hết” và “thuộc hết” là ngày mà từ nào cũng đã từng đạt mức đó; vài từ vẫn có thể
+        quên và cần ôn lại.
       </p>
       <p className={`mt-2 text-xs ${muted}`}>
         Số theo ngày lấy từ nhật ký học (giờ Helsinki), chỉ gồm ôn theo lịch. Mỗi từ tính tối đa một

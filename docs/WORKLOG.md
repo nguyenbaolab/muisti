@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Three word levels, «Đã thuộc» at 21 days
+**Date:** 2026-12-30
+**Status:** Done
+
+- «Đã nhớ» (7 days or more) added between «Đã học» and «Đã thuộc»; «Đã thuộc» moved from 30 to 21 days everywhere, through `src/lib/wordLevels.ts`.
+- «Tiến độ học» shows the three levels per deck, three expected dates and an explanation in Vietnamese. No database change.
+- Tests: `wordLevels`, `deckSimulation`, `learningProgress`, `learningProgressView.ui`, `reviewExtra.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## New-word cap: simultaneous starts and other time zones (PR #12 review)
 **Date:** 2026-12-30
 **Status:** Done

@@ -26,6 +26,14 @@
   --color-success: #6B8570;
   --color-success-dark: #8AA890;
 
+  /* Word levels: one moss ramp, stronger for a higher level (darker on light, lighter on dark). */
+  --color-level-learned: #7FAE88;
+  --color-level-remembered: #4C855A;
+  --color-level-graduated: #23522F;
+  --color-level-learned-dark: #4D7358;
+  --color-level-remembered-dark: #7BAB86;
+  --color-level-graduated-dark: #BCE3C2;
+
   /* Danger / error */
   --color-danger: #A6483C;
   --color-danger-dark: #C77164;
