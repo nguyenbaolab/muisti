@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { ENROLL_ERROR_COPY, enrollNewWords } from './enrollNewWords.ts'
+import type { NewWordProgressRow } from './newWords.ts'
+
+type Client = Parameters<typeof enrollNewWords>[0]
+
+type Fake = {
+  poolSize?: number
+  progress?: (NewWordProgressRow & { vocab_item_id: string })[]
+  vocabCount?: number
+  insertError?: { code: string; message: string }
+}
+
+function fakeClient(fake: Fake) {
+  const inserted: Record<string, unknown>[] = []
+  const tables: string[] = []
+  const client = {
+    from(table: string) {
+      tables.push(table)
+      const result =
+        table === 'decks'
+          ? { data: { active_pool_size: fake.poolSize ?? 20 }, error: null }
+          : table === 'vocab_items'
+            ? {
+                data: Array.from({ length: fake.vocabCount ?? 100 }, (_, i) => ({ id: `w${i}` })),
+                error: null,
+              }
+            : { data: fake.progress ?? [], error: null }
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        single: () => builder,
+        insert: (rows: Record<string, unknown>[]) => {
+          if (!fake.insertError) inserted.push(...rows)
+          return Promise.resolve({ error: fake.insertError ?? null })
+        },
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
+      }
+      return builder
+    },
+  } as unknown as Client
+  return { client, inserted, tables }
+}
+
+const args = {
+  userId: 'u1',
+  deckId: 'd1',
+  todayIso: '2026-12-30',
+  now: new Date('2026-12-30T10:00:00Z'),
+}
+
+function started(count: number, intervalDays: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    vocab_item_id: `w${i}`,
+    interval_days: intervalDays,
+    due_date: '2027-02-01',
+    review_count: 3,
+    last_reviewed_at: '2026-12-01T10:00:00Z',
+  }))
+}
+
+describe('enrollNewWords', () => {
+  it('enrolls a first batch of the pool size, due today', async () => {
+    const { client, inserted } = fakeClient({ poolSize: 25 })
+    const result = await enrollNewWords(client, args)
+    assert.deepEqual(result, { fatalError: null, enrolledCount: 25 })
+    assert.equal(inserted.length, 25)
+    assert.deepEqual(inserted[0], {
+      user_id: 'u1',
+      vocab_item_id: 'w0',
+      ease_factor: 2.5,
+      interval_days: 0,
+      due_date: '2026-12-30',
+      review_count: 0,
+    })
+  })
+
+  it('adds up to 10 words that are not started yet, and leaves existing rows alone', async () => {
+    const { client, inserted } = fakeClient({ progress: started(20, 8) })
+    const result = await enrollNewWords(client, args)
+    assert.equal(result.enrolledCount, 10)
+    assert.deepEqual(
+      inserted.map((row) => row.vocab_item_id),
+      Array.from({ length: 10 }, (_, i) => `w${20 + i}`),
+    )
+  })
+
+  it('writes nothing and does not list the deck when the pool is full', async () => {
+    const { client, inserted, tables } = fakeClient({ progress: started(20, 4) })
+    const result = await enrollNewWords(client, args)
+    assert.equal(result.enrolledCount, 0)
+    assert.equal(inserted.length, 0)
+    assert.equal(tables.includes('vocab_items'), false)
+  })
+
+  it('treats a unique violation as another tab having enrolled, anything else as fatal', async () => {
+    const quiet = console.error
+    console.error = () => {}
+    try {
+      const duplicate = fakeClient({ insertError: { code: '23505', message: 'dup' } })
+      assert.deepEqual(await enrollNewWords(duplicate.client, args), {
+        fatalError: null,
+        enrolledCount: 0,
+      })
+      const denied = fakeClient({ insertError: { code: '42501', message: 'denied' } })
+      assert.deepEqual(await enrollNewWords(denied.client, args), {
+        fatalError: ENROLL_ERROR_COPY,
+        enrolledCount: 0,
+      })
+    } finally {
+      console.error = quiet
+    }
+  })
+})
