@@ -132,6 +132,7 @@ describe('forecast', () => {
 
     const short = deckProgress(deck, progress(20, 4), entries([1, 2, 3, 4, 5, 6]), today)
     assert.deepEqual(short.allStarted, { kind: 'unknown', reason: 'not-enough-data' })
+    assert.deepEqual(short.allRemembered, { kind: 'unknown', reason: 'not-enough-data' })
     assert.deepEqual(short.allGraduated, { kind: 'unknown', reason: 'not-enough-data' })
   })
 
@@ -161,15 +162,17 @@ describe('forecast', () => {
     assert.deepEqual(result.allGraduated, { kind: 'unknown', reason: 'no-recent-new-words' })
   })
 
-  it('dates the last new word and then, later, the last word learned', () => {
+  it('dates the last new word, then all remembered, then all graduated', () => {
     const result = deckProgress(deck, progress(20, 4), entries(fortnight), today)
-    assert.equal(result.allStarted.kind, 'date')
-    assert.equal(result.allGraduated.kind, 'date')
-    if (result.allStarted.kind !== 'date' || result.allGraduated.kind !== 'date') return
-    assert.ok(result.allStarted.date > today)
-    assert.ok(result.allGraduated.date > result.allStarted.date)
+    const { allStarted, allRemembered, allGraduated } = result
+    if (allStarted.kind !== 'date' || allRemembered.kind !== 'date' || allGraduated.kind !== 'date') {
+      assert.fail('all three should have a date')
+    }
+    assert.ok(allStarted.date > today)
+    assert.ok(allRemembered.date > allStarted.date)
+    assert.ok(allGraduated.date > allRemembered.date)
     // 80 new words at 7 a day need at least 12 study days.
-    assert.ok(isoDayDiff(today, result.allStarted.date) >= 11)
+    assert.ok(isoDayDiff(today, allStarted.date) >= 11)
   })
 
   it('is later when the learner studies less often', () => {
@@ -188,20 +191,41 @@ describe('forecast', () => {
   })
 
   it('reports finished decks as done without needing any log', () => {
-    const result = deckProgress({ ...deck, totalWords: 5 }, progress(5, 30), [], today)
+    const result = deckProgress({ ...deck, totalWords: 5 }, progress(5, 21), [], today)
     assert.deepEqual(result.allStarted, { kind: 'done' })
+    assert.deepEqual(result.allRemembered, { kind: 'done' })
     assert.deepEqual(result.allGraduated, { kind: 'done' })
+  })
+
+  it('marks each level done on its own', () => {
+    const at20 = deckProgress({ ...deck, totalWords: 5 }, progress(5, 20), [], today)
+    assert.deepEqual(at20.allRemembered, { kind: 'done' })
+    assert.deepEqual(at20.allGraduated, { kind: 'unknown', reason: 'not-enough-data' })
+
+    const at6 = deckProgress({ ...deck, totalWords: 5 }, progress(5, 6), [], today)
+    assert.deepEqual(at6.allStarted, { kind: 'done' })
+    assert.deepEqual(at6.allRemembered, { kind: 'unknown', reason: 'not-enough-data' })
   })
 })
 
 describe('deck numbers', () => {
-  it('counts started, learned at 30 days, and what is left', () => {
-    const rows = [...progress(10, 29), ...progress(30, 30)]
+  it('counts three nested levels at their boundaries, and what is left', () => {
+    const rows = [...progress(1, 6), ...progress(2, 7), ...progress(4, 20), ...progress(8, 21)]
     const result = deckProgress(deck, rows, [], today)
-    assert.equal(result.started, 40)
-    assert.equal(result.graduated, 30)
-    assert.equal(result.notStarted, 60)
-    assert.equal(result.notGraduated, 70)
+    assert.equal(result.started, 15)
+    assert.equal(result.remembered, 14)
+    assert.equal(result.graduated, 8)
+    assert.equal(result.notStarted, 85)
+    assert.equal(result.notRemembered, 86)
+    assert.equal(result.notGraduated, 92)
+  })
+
+  it('drops a forgotten word back to learned', () => {
+    // The scheduler resets a forgotten word to 1 day.
+    const result = deckProgress(deck, [...progress(9, 30), ...progress(1, 1)], [], today)
+    assert.equal(result.started, 10)
+    assert.equal(result.remembered, 9)
+    assert.equal(result.graduated, 9)
   })
 
   it('lists only decks with progress', () => {

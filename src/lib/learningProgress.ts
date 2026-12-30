@@ -1,7 +1,8 @@
 import type { StudyLogDay, StudyLogLabel } from '../types/database'
-import { GRADUATED_INTERVAL_DAYS, simulateDeck, type SimCard } from './deckSimulation'
+import { simulateDeck, type SimCard } from './deckSimulation'
 import { addIsoDays, helsinkiIsoDate, isoDayDiff, mondayOf } from './helsinkiDate'
 import { DECK_SESSION_LIMIT } from './sessionLimits'
+import { isGraduated, isRemembered } from './wordLevels'
 
 /*
  * Numbers for the "Tiến độ học" block on the home page. Everything comes from the signed-in
@@ -75,11 +76,15 @@ export type DeckProgress = {
   id: string
   name: string
   total: number
+  /** The three word levels are nested: graduated <= remembered <= started. */
   started: number
+  remembered: number
   graduated: number
   notStarted: number
+  notRemembered: number
   notGraduated: number
   allStarted: ForecastDate
+  allRemembered: ForecastDate
   allGraduated: ForecastDate
 }
 
@@ -217,28 +222,38 @@ export function deckProgress(
 ): DeckProgress {
   const total = Math.max(deck.totalWords, rows.length)
   const started = rows.length
-  const graduated = rows.filter((row) => row.interval_days >= GRADUATED_INTERVAL_DAYS).length
+  const remembered = rows.filter((row) => isRemembered(row.interval_days)).length
+  const graduated = rows.filter((row) => isGraduated(row.interval_days)).length
   const notStarted = total - started
   const base = {
     id: deck.id,
     name: deck.name,
     total,
     started,
+    remembered,
     graduated,
     notStarted,
+    notRemembered: total - remembered,
     notGraduated: total - graduated,
   }
   const startedDone: ForecastDate | null = notStarted === 0 ? { kind: 'done' } : null
+  const rememberedDone: ForecastDate | null = remembered === total ? { kind: 'done' } : null
   const graduatedDone: ForecastDate | null = graduated === total ? { kind: 'done' } : null
 
   const unknown = (reason: Extract<ForecastDate, { kind: 'unknown' }>['reason']): DeckProgress => ({
     ...base,
     allStarted: startedDone ?? { kind: 'unknown', reason },
+    allRemembered: rememberedDone ?? { kind: 'unknown', reason },
     allGraduated: graduatedDone ?? { kind: 'unknown', reason },
   })
 
-  if (startedDone && graduatedDone) {
-    return { ...base, allStarted: startedDone, allGraduated: graduatedDone }
+  if (startedDone && rememberedDone && graduatedDone) {
+    return {
+      ...base,
+      allStarted: startedDone,
+      allRemembered: rememberedDone,
+      allGraduated: graduatedDone,
+    }
   }
   const pace = recentPace(entries, today)
   if (typeof pace === 'string') {
@@ -264,6 +279,7 @@ export function deckProgress(
   return {
     ...base,
     allStarted: startedDone ?? toForecast(result.allStartedDay),
+    allRemembered: rememberedDone ?? toForecast(result.allRememberedDay),
     allGraduated: graduatedDone ?? toForecast(result.allReachedDay),
   }
 }

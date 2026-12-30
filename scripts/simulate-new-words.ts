@@ -11,6 +11,7 @@ import {
   type SimResult,
 } from '../src/lib/deckSimulation.ts'
 import { DECK_SESSION_LIMIT } from '../src/lib/sessionLimits.ts'
+import { GRADUATED_INTERVAL_DAYS } from '../src/lib/wordLevels.ts'
 
 const DECK_WORDS = 200
 const REPORT_DAYS = 90
@@ -84,7 +85,8 @@ function run(rule: NewWordRule, poolSize: number, recall: number, sessions: numb
 
 console.log(
   `Deck of ${DECK_WORDS} words, ${DECK_SESSION_LIMIT} words per session, one study day per day, ` +
-    `${SEEDS} seeds. Milestones are the median day number; review counts cover days 1-${REPORT_DAYS}.\n`,
+    `${SEEDS} seeds. Milestones are the median day number; review counts cover days 1-${REPORT_DAYS}. ` +
+    `"Learned" means an interval of ${GRADUATED_INTERVAL_DAYS} days or more.\n`,
 )
 console.log(
   '| Rule | Pool | Right first time | Sessions a day | Started by day 90 | All started (day) | Every word learned once (day) | All learned at once (day) | Words a day, mean | Words a day, max (typical) | Words a day, max (worst) | Max over whole run |',

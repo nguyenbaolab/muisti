@@ -10,6 +10,7 @@ import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
 import { updateVocabCard } from '../lib/vocabCardEdit'
+import { isDeckGraduated, isGraduated } from '../lib/wordLevels'
 import type { Deck } from '../types/database'
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'error' | 'ready'
@@ -35,7 +36,7 @@ type WordRow = VocabRow & {
 
 function wordStatus(intervalDays: number | undefined): WordStatus {
   if (intervalDays === undefined) return 'Chưa học'
-  if (intervalDays >= 30) return 'Đã thuộc'
+  if (isGraduated(intervalDays)) return 'Đã thuộc'
   return 'Đang học'
 }
 
@@ -302,14 +303,17 @@ export function DeckDetailPage() {
   const totalWords = words.length
   const enrolledProgress = progressRows.length
   const notEnrolledCount = totalWords - enrolledProgress
-  const graduatedCount = progressRows.filter((p) => p.interval_days >= 30).length
-  const activeCount = progressRows.filter((p) => p.interval_days < 30).length
+  const graduatedCount = progressRows.filter((p) => isGraduated(p.interval_days)).length
+  const activeCount = progressRows.filter((p) => !isGraduated(p.interval_days)).length
   const dueTodayCount = progressRows.filter((p) => p.due_date <= today).length
   const extraCandidatesCount = progressRows.filter(
-    (p) => p.interval_days < 30 && p.due_date > today,
+    (p) => !isGraduated(p.interval_days) && p.due_date > today,
   ).length
   const showExtraPractice = dueTodayCount === 0 && extraCandidatesCount > 0
-  const isGraduated = totalWords > 0 && notEnrolledCount === 0 && graduatedCount === totalWords
+  const deckGraduated = isDeckGraduated(
+    totalWords,
+    progressRows.map((p) => p.interval_days),
+  )
   const startedLabel = new Date(deck.created_at).toLocaleDateString('vi-VN')
   const reviewedDates = new Set(
     progressRows
@@ -357,7 +361,7 @@ export function DeckDetailPage() {
             <Link to={`/decks/${id}/edit`} className={`${buttonSecondaryClassName} no-underline`}>
               Sửa
             </Link>
-            {isGraduated ? (
+            {deckGraduated ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -380,7 +384,7 @@ export function DeckDetailPage() {
           chỉ để luyện tập, không thay đổi lịch ôn và không làm từ tốt nghiệp sớm hơn.
         </p>
       ) : null}
-      {isGraduated ? (
+      {deckGraduated ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           Chúc mừng! Bạn đã tốt nghiệp toàn bộ deck này. Mọi từ đều đã thuộc lâu dài.
         </p>

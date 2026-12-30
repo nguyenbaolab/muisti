@@ -16,6 +16,7 @@ import { labelForReviewCount } from '../lib/studyLog'
 import { studyLog } from '../lib/studyLogService'
 import { supabase } from '../lib/supabase'
 import { computeNextReview, todayLocalIsoDate } from '../lib/srs'
+import { GRADUATED_INTERVAL_DAYS } from '../lib/wordLevels'
 import type { ReviewQueueItem, VocabItem } from '../types/database'
 
 type PageState = 'setup' | 'loading' | 'reviewing' | 'empty' | 'done' | 'error'
@@ -315,7 +316,7 @@ export function ReviewPage() {
         .select('id, vocab_item_id, ease_factor, interval_days, review_count, vocab_items!inner(*)')
         .eq('user_id', user.id)
         .eq('vocab_items.deck_id', scopedDeckId)
-        .lt('interval_days', 30)
+        .lt('interval_days', GRADUATED_INTERVAL_DAYS)
         .gt('due_date', today)
         .order('due_date', { ascending: true })
         .limit(20)

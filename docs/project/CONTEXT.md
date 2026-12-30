@@ -42,7 +42,8 @@ src/
     VocabTable.tsx      # bảng từ; cột trạng thái / deck / nhãn / người học optional; empty copy; caption sr-only
     VocabCardRow.tsx    # dòng thẻ trên /decks/:id; Sửa tại chỗ, Lưu/Hủy, Enter/Esc
     LearningProgressSection.tsx # home «Tiến độ học»: loads on its own, loading / error states
-    LearningProgressView.tsx    # the block itself: totals, chart, per-deck meter and expected dates
+    LearningProgressView.tsx    # the block itself: totals, chart, per-deck three-level meter and expected dates
+    WordLevelsHelp.tsx          # the disclosure explaining the three levels
     WeeklyChart.tsx     # new words and reviews per week, hover/focus readout, table view
   lib/
     supabase.ts         # Supabase client (createClient, requireEnv guard)
@@ -62,6 +63,7 @@ src/
     helsinkiDate.ts     # Helsinki YYYY-MM-DD for the study log; day arithmetic and Monday of a week
     newWords.ts         # pure rule for adding words (slot < 7 days, 7 a day, none over 20 due)
     enrollNewWords.ts   # reads progress + today's 'new' log entries, inserts what the rule allows in a fixed per-user order; used by ReviewPage
+    wordLevels.ts       # the three word levels (7 / 21 days) and deck completion; the only place these thresholds live
     deckSimulation.ts   # plays a deck forward with the rule + srs.ts; used by the forecast and scripts/simulate-new-words.ts
     learningProgress.ts # pure numbers for «Tiến độ học»: totals, weeks, per-deck counts and forecast
     learningProgressData.ts # reads them for one user id (decks, progress, study_log_days, study_log), paged
@@ -75,7 +77,7 @@ src/
     CreateDeckPage.tsx  # /decks/new järvi; DeckForm + FileField + Xem trước; Lưu deck
     EditDeckPage.tsx    # /decks/:id/edit järvi; DeckForm; owner; Lưu/Hủy
     DeckPreviewPage.tsx # /decks/:id/preview järvi; đọc-only + Clone; dòng clone không copy tiến độ nếu !owned
-    DeckDetailPage.tsx  # /decks/:id järvi; owner: ôn + Luyện tập + Ôn thêm + Sửa + «Học lại từ đầu» khi isGraduated; Tabs Từ vựng/Tổng kết; sửa thẻ tại chỗ
+    DeckDetailPage.tsx  # /decks/:id järvi; owner: ôn + Luyện tập + Ôn thêm + Sửa + «Học lại từ đầu» khi isDeckGraduated; Tabs Từ vựng/Tổng kết; sửa thẻ tại chỗ
     ReviewPage.tsx      # ôn SRS + extraMode; AppLayout + max-w-xl; MCQ hai chiều (askMode+mcqDirection); HUD; queue debt/reinsert qua lib/session; wrongCount đóng băng sau persist 1 lần; done + Ôn tiếp khi còn due
     FilePracticePage.tsx # `/practice-file` — luyện file tạm; AppLayout + max-w-xl; parseDeckFile + session.ts; MCQ hai chiều + HUD; không Supabase/SRS; loads a study-log preset for the chosen Helsinki day via location.state
     StudyLogPage.tsx    # `/log` — nhật ký học: lọc người, chọn ngày, số từ + VocabTable (deck + new/review); nút luyện từ của mình cho ngày đang chọn (hôm nay hoặc ngày cũ)
@@ -189,6 +191,6 @@ Hướng đã chốt (2026-09-14, cột pool 2026-09-16, profiles 2026-09-17):
 - SRS queue mix: `user_vocab_progress.select('..., vocab_items(*)').eq('user_id').lte('due_date', today).order('due_date' asc).order('id' asc).limit(MIX_SESSION_LIMIT)` (30) — không join `decks` / không lọc `deck_id` — `ReviewPage` `/review`. Leftover giữ `due_date`; session vẫn shuffle.
 - SRS queue 1 deck: cùng query + `vocab_items!inner(*)` + `.eq('vocab_items.deck_id', deckId)` + `.order('due_date' asc).order('id' asc).limit(DECK_SESSION_LIMIT)` (20) — `ReviewPage` `/review/:deckId`. Cắt trên DB (quá hạn trước; `id` hòa); leftover giữ `due_date`; session vẫn shuffle như mix/extra.
 - Remaining due (done, mọi mode khi hết queue): `loadRemainingDue` — extra: `null` ngay. Deck: `select('id, vocab_items!inner(deck_id)', { count: 'exact', head: true }).eq('user_id').eq('vocab_items.deck_id').lte('due_date', today)`. Mix: `select('id', { count: 'exact', head: true }).eq('user_id').lte('due_date', today)` — **không** lọc deck. Lỗi / reject → `remainingDue = null`, vẫn `setPageState('done')` sau await. Reset `null` lúc đầu `startReview`.
-- Extra queue 1 deck: cùng select `!inner` + `interval_days < 30` + `due_date > today`, `order due_date asc`, `limit 20` — `ReviewPage` `/review/:deckId/extra`. Không shuffle trước khi cắt 20 (cắt trên DB); session vẫn shuffle hàng đợi như mix/deck.
+- Extra queue 1 deck: cùng select `!inner` + `interval_days < GRADUATED_INTERVAL_DAYS` (21) + `due_date > today`, `order due_date asc`, `limit 20` — `ReviewPage` `/review/:deckId/extra`. Không shuffle trước khi cắt 20 (cắt trên DB); session vẫn shuffle hàng đợi như mix/deck.
 - Vocab distractor pools: `vocab_items.select('finnish_word, translation')` (scoped deck nếu có) → `finnishPool` + `meaningPool` — `ReviewPage` / map từ cards — `FilePracticePage`.
 - SRS update: persist **một lần** khi đúng lần đầu (`!persisted`); `wrongCount` đóng băng cho `computeNextReview`. Sai: `applyWrong` (debt 3/2/1); `advanceSession` chèn cách N + trừ `repeatDebt` / tốt nghiệp khi đúng và `repeatDebt === 0`. Extra **không** gọi `persistCard`. — `src/lib/srs.ts` + `src/lib/session.ts` + `ReviewPage`

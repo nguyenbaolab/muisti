@@ -4,6 +4,20 @@ Ghi theo thời gian, mới nhất ở trên. Mỗi entry: tên ngắn, ngày, q
 
 ---
 
+## Three word levels; «Đã thuộc» moves from 30 to 21 days
+
+**Date:** 2026-12-30
+
+**Decision:** Levels are read from `interval_days` and are nested: «Đã học» (started), «Đã nhớ» (7 or more), «Đã thuộc» (21 or more, was 30). Both thresholds live in `src/lib/wordLevels.ts`, and every use of «đã thuộc» reads them, deck completion and the «Ôn thêm» queue included. This replaces the 30-day figure in the older entries below.
+
+**Why:** A learner needs a nearer milestone than «Đã thuộc». 21 days is the convention Anki uses for mature cards; it does not mean the word is remembered for good.
+
+**Effect on existing progress:** nothing is rewritten. Words at 21-29 days now count as «Đã thuộc», so they leave «Đang học» and «Ôn thêm», and a deck can become complete sooner.
+
+**Scope:** `wordLevels.ts`, deck simulation and forecast, deck page, home page, extra review query. `srs.ts`, the new-word rule (slot under 7 days, a separate constant), session caps and the database are unchanged.
+
+---
+
 ## New words: slot under 7 days, 7 a day, none over 20 due
 
 **Date:** 2026-12-30

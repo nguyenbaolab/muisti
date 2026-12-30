@@ -1,13 +1,11 @@
 import { computeNextReview } from './srs'
 import { NEW_WORD_SLOT_INTERVAL_DAYS, planNewWords } from './newWords'
+import { isGraduated, isRemembered } from './wordLevels'
 
 /*
  * Plays one deck forward day by day: add new words, review due words in sessions, reschedule
  * with the app's own scheduler. Days are numbers, 0 being the first simulated day.
  */
-
-/** interval_days at which a word counts as "Đã thuộc". */
-export const GRADUATED_INTERVAL_DAYS = 30
 
 export type SimCard = {
   easeFactor: number
@@ -16,7 +14,9 @@ export type SimCard = {
   dueDay: number
   /** Day of the most recent review, null if not reviewed during the simulation or before it. */
   lastReviewDay: number | null
-  /** Set once the word has been at GRADUATED_INTERVAL_DAYS or more. */
+  /** Set once the word has been «Đã nhớ». */
+  reachedRemembered?: boolean
+  /** Set once the word has been «Đã thuộc». */
   reached?: boolean
 }
 
@@ -42,11 +42,13 @@ export type SimResult = {
   days: SimDay[]
   /** First day with every word of the deck started, null if not within the horizon. */
   allStartedDay: number | null
-  /** First day with every word started and at GRADUATED_INTERVAL_DAYS or more, or null. */
+  /** First day with every word started and «Đã thuộc» at the same moment, or null. */
   allGraduatedDay: number | null
+  /** First day by which every word has been «Đã nhớ» at least once, or null. */
+  allRememberedDay: number | null
   /**
-   * First day by which every word has been at GRADUATED_INTERVAL_DAYS at least once. A large
-   * deck rarely has all words there at the same moment, because some are always being relearned.
+   * First day by which every word has been «Đã thuộc» at least once. A large deck rarely has
+   * all words there at the same moment, because some are always being relearned.
    */
   allReachedDay: number | null
 }
@@ -70,12 +72,14 @@ export function simulateDeck(options: SimOptions): SimResult {
   const rule = options.newWordRule ?? appNewWordRule
   const cards = options.cards.map((card) => ({
     ...card,
-    reached: card.reached || card.intervalDays >= GRADUATED_INTERVAL_DAYS,
+    reachedRemembered: card.reachedRemembered || isRemembered(card.intervalDays),
+    reached: card.reached || isGraduated(card.intervalDays),
   }))
   let notStarted = options.notStarted
   const days: SimDay[] = []
   let allStartedDay: number | null = null
   let allGraduatedDay: number | null = null
+  let allRememberedDay: number | null = null
   let allReachedDay: number | null = null
 
   for (let day = 0; day < options.horizonDays; day++) {
@@ -92,6 +96,7 @@ export function simulateDeck(options: SimOptions): SimResult {
           reviewCount: 0,
           dueDay: day,
           lastReviewDay: null,
+          reachedRemembered: false,
           reached: false,
         })
       }
@@ -116,7 +121,8 @@ export function simulateDeck(options: SimOptions): SimResult {
         card.dueDay = day + next.intervalDays
         card.reviewCount += 1
         card.lastReviewDay = day
-        if (next.intervalDays >= GRADUATED_INTERVAL_DAYS) card.reached = true
+        if (isRemembered(next.intervalDays)) card.reachedRemembered = true
+        if (isGraduated(next.intervalDays)) card.reached = true
       }
       reviewed += due.length
     }
@@ -127,9 +133,16 @@ export function simulateDeck(options: SimOptions): SimResult {
     if (
       allGraduatedDay === null &&
       notStarted === 0 &&
-      cards.every((card) => card.intervalDays >= GRADUATED_INTERVAL_DAYS)
+      cards.every((card) => isGraduated(card.intervalDays))
     ) {
       allGraduatedDay = day
+    }
+    if (
+      allRememberedDay === null &&
+      notStarted === 0 &&
+      cards.every((card) => card.reachedRemembered)
+    ) {
+      allRememberedDay = day
     }
     if (allReachedDay === null && notStarted === 0 && cards.every((card) => card.reached)) {
       allReachedDay = day
@@ -137,5 +150,5 @@ export function simulateDeck(options: SimOptions): SimResult {
     }
   }
 
-  return { days, allStartedDay, allGraduatedDay, allReachedDay }
+  return { days, allStartedDay, allRememberedDay, allGraduatedDay, allReachedDay }
 }
