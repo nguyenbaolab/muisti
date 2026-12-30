@@ -9,6 +9,8 @@ export type FilePracticePreset = {
   source: typeof FILE_PRACTICE_LOG_SOURCE | typeof FILE_PRACTICE_TODAY_SOURCE
   date: string
   lines: ValidLine[]
+  /** Set when the list holds only the words first learned that day. */
+  newOnly?: true
 }
 
 function isValidLine(value: unknown): value is ValidLine {
@@ -49,17 +51,36 @@ export function readFilePracticePreset(
     return null
   }
 
-  return { source: record.source, date, lines: record.lines }
+  return {
+    source: record.source,
+    date,
+    lines: record.lines,
+    ...(record.newOnly === true ? { newOnly: true as const } : {}),
+  }
 }
 
-export function logPracticeLocationState(lines: ValidLine[], date: string): FilePracticePreset {
-  return { source: FILE_PRACTICE_LOG_SOURCE, date, lines }
+export function logPracticeLocationState(
+  lines: ValidLine[],
+  date: string,
+  options: { newOnly?: boolean } = {},
+): FilePracticePreset {
+  return {
+    source: FILE_PRACTICE_LOG_SOURCE,
+    date,
+    lines,
+    ...(options.newOnly ? { newOnly: true as const } : {}),
+  }
 }
 
 /** Caption on the file-practice setup screen for a log-day session. */
-export function filePracticeLogCaption(date: string, today: string, wordCount: number): string {
+export function filePracticeLogCaption(
+  date: string,
+  today: string,
+  wordCount: number,
+  newOnly = false,
+): string {
   const dayLabel = date === today ? 'hôm nay' : `ngày ${date}`
-  return `Từ ${dayLabel} — ${wordCount} từ. Không ghi database.`
+  return `${newOnly ? 'Từ mới' : 'Từ'} ${dayLabel} — ${wordCount} từ. Không ghi database.`
 }
 
 /**
@@ -70,5 +91,5 @@ export function filePracticePresetKey(preset: FilePracticePreset): string {
   const words = preset.lines
     .map((line) => `${line.finnishWord}\u0000${line.translation}`)
     .join('\n')
-  return `${preset.date}\n${words}`
+  return `${preset.date}\n${preset.newOnly ? 'new' : 'all'}\n${words}`
 }

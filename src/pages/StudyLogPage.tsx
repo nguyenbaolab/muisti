@@ -14,6 +14,7 @@ import {
   filterStudyLogEntries,
   hasActiveStudyLogTableFilters,
   isCurrentPracticeRequest,
+  newWordsPracticeButtonLabel,
   ownWordCountForDate,
   resolvePracticeDate,
   resolveStudyLogUserId,
@@ -45,6 +46,12 @@ function filterChipStateClassName(selected: boolean): string {
     : `${filterChipClassName} border-[var(--color-border)] text-[var(--color-text-muted)] dark:border-[var(--color-border-dark)] dark:text-[var(--color-text-muted-dark)]`
 }
 
+const wordTypeOptions = [
+  { value: 'new', label: 'Từ mới' },
+  { value: null, label: 'Tất cả' },
+  { value: 'review', label: 'Ôn lại' },
+] as const
+
 export function StudyLogPage() {
   const navigate = useNavigate()
   const today = studyLog.today()
@@ -59,8 +66,10 @@ export function StudyLogPage() {
   const [tableFilters, setTableFilters] = useState<StudyLogTableFilters>(defaultStudyLogTableFilters)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [practiceLoading, setPracticeLoading] = useState(false)
+  const [practiceLoading, setPracticeLoading] = useState<'day' | 'new' | null>(null)
   const [practiceError, setPracticeError] = useState<string | null>(null)
+  // The caller's new words of one Helsinki day; count is null when they could not be read.
+  const [newWords, setNewWords] = useState<{ date: string; count: number | null } | null>(null)
   const selectedDateRef = useRef(selectedDate)
   const practiceRequestRef = useRef(0)
 
@@ -129,23 +138,43 @@ export function StudyLogPage() {
     }
   }, [currentUserId, filter, selectedDate])
 
+  // Separate from the log load: the button is about the caller's today, whatever is on screen.
+  // The filter and date are only there to refresh the count whenever the page reloads.
+  useEffect(() => {
+    if (!currentUserId) return
+    let cancelled = false
+
+    async function loadNewWords() {
+      try {
+        const lines = await studyLog.listOwnNewPracticeLines(today)
+        if (!cancelled) setNewWords({ date: today, count: lines.length })
+      } catch (err) {
+        if (cancelled) return
+        console.error('study log page: new words load failed', err)
+        setNewWords({ date: today, count: null })
+      }
+    }
+
+    void loadNewWords()
+    return () => {
+      cancelled = true
+    }
+  }, [currentUserId, today, filter, selectedDate])
+
   const dateOptions = studyLogDateOptions(days, today)
   const visibleDates = dateOptions.includes(selectedDate)
     ? dateOptions
     : [...dateOptions, selectedDate]
-  const summary = studyLogDaySummary(days, selectedDate)
-  const unfilteredWordCount = entries.length > 0 ? entries.length : summary.word_count
   const filtersActive = hasActiveStudyLogTableFilters(tableFilters)
+  // Deck and search first, then the word type, so each type button shows what it would list.
+  const matchingEntries = filterStudyLogEntries(entries, { ...tableFilters, label: null })
   const filteredEntries = filterStudyLogEntries(entries, tableFilters)
-  const filteredSummary = studyLogEntriesSummary(filteredEntries)
-  const displaySummary = filtersActive
-    ? filteredSummary
-    : {
-        word_count: unfilteredWordCount,
-        new_count: entries.length > 0 ? studyLogEntriesSummary(entries).new_count : summary.new_count,
-        review_count:
-          entries.length > 0 ? studyLogEntriesSummary(entries).review_count : summary.review_count,
-      }
+  const matchingSummary = studyLogEntriesSummary(matchingEntries)
+  const wordTypeCounts = {
+    new: matchingSummary.new_count,
+    review: matchingSummary.review_count,
+    all: matchingSummary.word_count,
+  }
   const deckOptions = studyLogDeckOptions(entries)
   const showTableFilters = !loading && !error && entries.length > 0
   const ownWordCount = ownWordCountForDate(ownDays, selectedDate)
@@ -158,6 +187,15 @@ export function StudyLogPage() {
       ownWordCount,
     })
   const practiceButtonLabel = studyLogPracticeButtonLabel(selectedDate, today)
+  const newWordsReady = newWords?.date === today
+  const newWordCount = newWordsReady ? newWords.count : null
+  const newWordsBlockedReason = !newWordsReady
+    ? null
+    : newWordCount === null
+      ? 'Không đếm được từ mới hôm nay. Tải lại trang để thử lại.'
+      : newWordCount === 0
+        ? 'Hôm nay bạn chưa học từ mới nào.'
+        : null
 
   async function startLogPractice() {
     const clickedDate = selectedDate
@@ -168,7 +206,7 @@ export function StudyLogPage() {
       liveToday,
     })
     const requestId = ++practiceRequestRef.current
-    setPracticeLoading(true)
+    setPracticeLoading('day')
     setPracticeError(null)
     try {
       const lines = await studyLog.listOwnPracticeLines(requestDate)
@@ -209,7 +247,32 @@ export function StudyLogPage() {
           : 'Không mở được luyện từ ngày này.',
       )
     } finally {
-      if (requestId === practiceRequestRef.current) setPracticeLoading(false)
+      if (requestId === practiceRequestRef.current) setPracticeLoading(null)
+    }
+  }
+
+  async function startNewWordsPractice() {
+    const liveToday = studyLog.today()
+    const requestId = ++practiceRequestRef.current
+    setPracticeLoading('new')
+    setPracticeError(null)
+    try {
+      const lines = await studyLog.listOwnNewPracticeLines(liveToday)
+      if (requestId !== practiceRequestRef.current) return
+      setNewWords({ date: liveToday, count: lines.length })
+      if (lines.length === 0) {
+        setPracticeError('Hôm nay chưa có từ mới để luyện.')
+        return
+      }
+      navigate('/practice-file', {
+        state: logPracticeLocationState(lines, liveToday, { newOnly: true }),
+      })
+    } catch (err) {
+      if (requestId !== practiceRequestRef.current) return
+      console.error('study log page: new words practice failed', err)
+      setPracticeError('Không mở được luyện từ mới hôm nay.')
+    } finally {
+      if (requestId === practiceRequestRef.current) setPracticeLoading(null)
     }
   }
 
@@ -217,18 +280,23 @@ export function StudyLogPage() {
     setTableFilters((previous) => ({ ...previous, label }))
   }
 
+  /** Clears deck and search; the chosen word type stays. */
+  function resetTableFilters() {
+    setTableFilters((previous) => ({ ...defaultStudyLogTableFilters(), label: previous.label }))
+  }
+
   function changeLearner(next: StudyLogFilter) {
     setFilter(next)
-    setTableFilters(defaultStudyLogTableFilters())
+    resetTableFilters()
   }
 
   function changeDate(next: string) {
     selectedDateRef.current = next
     practiceRequestRef.current += 1
-    setPracticeLoading(false)
+    setPracticeLoading(null)
     setPracticeError(null)
     setSelectedDate(next)
-    setTableFilters(defaultStudyLogTableFilters())
+    resetTableFilters()
   }
 
   const otherUsers = users.filter((user) => user.user_id !== currentUserId)
@@ -239,20 +307,40 @@ export function StudyLogPage() {
         <div>
           <h1>Nhật ký học</h1>
           <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do.
+            Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do. «Từ
+            mới» là từ bạn học lần đầu trong ngày đó.
           </p>
         </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
         {showPractice ? (
           <Button
             type="button"
             variant="success"
-            loading={practiceLoading}
+            loading={practiceLoading === 'day'}
+            disabled={practiceLoading !== null}
             onClick={() => void startLogPractice()}
           >
             {practiceButtonLabel}
           </Button>
         ) : null}
+        <Button
+          type="button"
+          variant="primary"
+          loading={practiceLoading === 'new'}
+          disabled={practiceLoading !== null || !newWordCount}
+          aria-describedby={newWordsBlockedReason ? 'new-words-blocked' : undefined}
+          onClick={() => void startNewWordsPractice()}
+        >
+          {newWordsPracticeButtonLabel(newWordCount)}
+        </Button>
       </div>
+      {newWordsBlockedReason ? (
+        <p id="new-words-blocked" className={`mt-2 text-sm ${mutedTextClassName}`}>
+          {newWordsBlockedReason}
+        </p>
+      ) : null}
 
       {practiceError ? (
         <p
@@ -329,8 +417,27 @@ export function StudyLogPage() {
 
       {!loading && !error ? (
         <div className="mt-8">
+          <div role="group" aria-label="Loại từ" className="flex flex-wrap gap-2">
+            {wordTypeOptions.map((option) => {
+              const selected = tableFilters.label === option.value
+              return (
+                <Button
+                  key={option.label}
+                  type="button"
+                  variant={selected ? 'primary' : 'secondary'}
+                  aria-pressed={selected}
+                  onClick={() => setLabelFilter(option.value)}
+                  // The filled style has no border of its own; keep both states the same size.
+                  className={selected ? 'border border-transparent' : ''}
+                >
+                  {option.label} ({wordTypeCounts[option.value ?? 'all']})
+                </Button>
+              )
+            })}
+          </div>
+
           {showTableFilters ? (
-            <div className="mb-6 grid gap-4">
+            <div className="mt-6 grid gap-4">
               <Input
                 label="Tìm từ hoặc nghĩa"
                 type="search"
@@ -372,38 +479,12 @@ export function StudyLogPage() {
                 </div>
               </fieldset>
 
-              <fieldset>
-                <legend className={`mb-2 text-xs ${mutedTextClassName}`}>Nhãn</legend>
-                <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      { value: null, label: 'Tất cả' },
-                      { value: 'new', label: 'new' },
-                      { value: 'review', label: 'review' },
-                    ] as const
-                  ).map((option) => {
-                    const selected = tableFilters.label === option.value
-                    return (
-                      <button
-                        key={option.label}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setLabelFilter(option.value)}
-                        className={filterChipStateClassName(selected)}
-                      >
-                        {option.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </fieldset>
-
               <div>
                 <Button
                   type="button"
                   variant="secondary"
                   disabled={!filtersActive}
-                  onClick={() => setTableFilters(defaultStudyLogTableFilters())}
+                  onClick={resetTableFilters}
                 >
                   Bỏ lọc
                 </Button>
@@ -411,14 +492,8 @@ export function StudyLogPage() {
             </div>
           ) : null}
 
-          <p
-            className="text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]"
-            aria-live="polite"
-          >
-            {displaySummary.word_count} từ
-            {displaySummary.new_count > 0 || displaySummary.review_count > 0
-              ? ` · ${displaySummary.new_count} new · ${displaySummary.review_count} review`
-              : ''}
+          <p className="sr-only" aria-live="polite">
+            {filteredEntries.length} từ
           </p>
           <div className="mt-4">
             <VocabTable
@@ -433,10 +508,23 @@ export function StudyLogPage() {
               caption={`Nhật ký học ngày ${selectedDate}`}
               emptyMessage={studyLogTableEmptyMessage({
                 unfilteredCount: entries.length,
-                filteredCount: filteredEntries.length,
+                matchingCount: matchingEntries.length,
+                label: tableFilters.label,
                 filtersActive,
               })}
             />
+            {filteredEntries.length === 0 &&
+            matchingEntries.length > 0 &&
+            tableFilters.label !== null ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-3"
+                onClick={() => setLabelFilter(null)}
+              >
+                Xem tất cả ({matchingEntries.length})
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

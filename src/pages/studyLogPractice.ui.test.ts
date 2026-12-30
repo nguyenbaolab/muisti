@@ -168,9 +168,43 @@ async function waitFor(check: () => boolean, label: string, timeoutMs = 2500) {
 
 function practiceButton(): HTMLButtonElement | null {
   return (
-    [...document.querySelectorAll('button')].find((button) =>
-      (button.textContent ?? '').startsWith('Luyện từ'),
-    ) ?? null
+    [...document.querySelectorAll('button')].find((button) => {
+      const text = button.textContent ?? ''
+      return text.startsWith('Luyện từ') && !text.startsWith('Luyện từ mới')
+    }) ?? null
+  )
+}
+
+function newWordsButton(): HTMLButtonElement {
+  const button = [...document.querySelectorAll('button')].find((node) =>
+    (node.textContent ?? '').startsWith('Luyện từ mới hôm nay'),
+  )
+  assert.ok(button, 'the new-words button is always on the page')
+  return button
+}
+
+function typeButton(name: 'Từ mới' | 'Tất cả' | 'Ôn lại'): HTMLButtonElement {
+  const group = document.querySelector('[role="group"][aria-label="Loại từ"]')
+  const button = [...(group?.querySelectorAll('button') ?? [])].find((node) =>
+    (node.textContent ?? '').startsWith(name),
+  )
+  assert.ok(button, `missing word type button ${name}`)
+  return button
+}
+
+function tableRows(): string[] {
+  return [...document.querySelectorAll('tbody tr')].map((tr) => tr.textContent ?? '')
+}
+
+function tableWords(): string[] {
+  return [...document.querySelectorAll('tbody tr')].map(
+    (tr) => tr.querySelector('td')?.firstChild?.textContent ?? '',
+  )
+}
+
+function buttonByText(text: string): HTMLButtonElement | null {
+  return (
+    [...document.querySelectorAll('button')].find((node) => node.textContent === text) ?? null
   )
 }
 
@@ -283,11 +317,160 @@ describe('study log practice page wiring', () => {
     })
   }
 
-  function practiceState(): { date?: string; lines?: { finnishWord: string }[] } | null {
+  type PracticeStateShape = {
+    date?: string
+    newOnly?: boolean
+    lines?: { finnishWord: string }[]
+  }
+
+  function practiceState(): PracticeStateShape | null {
     const node = document.querySelector('[data-testid="practice-state"]')
     if (!node?.textContent) return null
-    return JSON.parse(node.textContent) as { date?: string; lines?: { finnishWord: string }[] }
+    return JSON.parse(node.textContent) as PracticeStateShape
   }
+
+  async function click(button: HTMLButtonElement | null) {
+    assert.ok(button)
+    await act(async () => {
+      button.click()
+    })
+  }
+
+  async function pickLearner(value: string) {
+    const learner = document.querySelector('select')
+    assert.ok(learner)
+    await act(async () => {
+      learner.value = value
+      learner.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    await waitFor(() => !document.body.textContent?.includes('Đang tải...'), 'learner load')
+  }
+
+  async function waitForNewWordsLabel(count: number) {
+    await waitFor(
+      () => newWordsButton().textContent === `Luyện từ mới hôm nay (${count})`,
+      `new-words count ${count}`,
+    )
+  }
+
+  /** Two new words in two decks, one review, and somebody else's new word, all today. */
+  function seedMixedToday() {
+    const base = { user_id: ME, log_date: TODAY }
+    rows = [
+      row({ ...base, id: 'n1', finnish_word: 'talo', translation: 'house' }),
+      {
+        ...row({ ...base, id: 'n2', finnish_word: 'kissa', translation: 'cat' }),
+        deck_id: 'd2',
+        deck_name: 'Eläimet',
+      },
+      { ...row({ ...base, id: 'r1', finnish_word: 'kirja', translation: 'book' }), label: 'review' },
+      row({ id: 'o1', user_id: OTHER, finnish_word: 'muu', translation: 'other', log_date: TODAY }),
+    ]
+  }
+
+  it('opens on new words from every deck, with counts, and can show the rest', async () => {
+    seedMixedToday()
+    await renderLog()
+    assert.equal(typeButton('Từ mới').getAttribute('aria-pressed'), 'true')
+    assert.equal(typeButton('Từ mới').textContent, 'Từ mới (2)')
+    assert.equal(typeButton('Tất cả').textContent, 'Tất cả (3)')
+    assert.equal(typeButton('Ôn lại').textContent, 'Ôn lại (1)')
+    assert.deepEqual(tableWords(), ['talo', 'kissa'])
+    assert.ok(tableRows()[0]?.includes('Koti'))
+    assert.ok(tableRows()[1]?.includes('Eläimet'))
+
+    await click(typeButton('Tất cả'))
+    assert.deepEqual(tableWords(), ['talo', 'kissa', 'kirja'])
+    await click(typeButton('Ôn lại'))
+    assert.deepEqual(tableWords(), ['kirja'])
+
+    // Deck chips combine with the word type, and the counts follow the deck.
+    await click(buttonByText('Eläimet'))
+    assert.equal(typeButton('Tất cả').textContent, 'Tất cả (1)')
+    assert.equal(typeButton('Ôn lại').textContent, 'Ôn lại (0)')
+    await click(typeButton('Từ mới'))
+    assert.deepEqual(tableWords(), ['kissa'])
+  })
+
+  it('says a day has no new words and offers to show all of them', async () => {
+    rows = [{ ...seedRows[0], label: 'review' }]
+    await renderLog()
+    assert.match(document.body.textContent ?? '', /Ngày này không có từ mới\./)
+    assert.equal(document.querySelector('table'), null)
+    await click(buttonByText('Xem tất cả (1)'))
+    assert.deepEqual(tableWords(), ['talo'])
+    assert.equal(typeButton('Tất cả').getAttribute('aria-pressed'), 'true')
+  })
+
+  it('keeps the chosen word type when the day changes', async () => {
+    await renderLog()
+    await click(typeButton('Tất cả'))
+    await act(async () => {
+      clickDateChip('2026-12-18')
+    })
+    await waitFor(() => !document.body.textContent?.includes('Đang tải...'), 'old day')
+    assert.equal(typeButton('Tất cả').getAttribute('aria-pressed'), 'true')
+  })
+
+  it('disables the new-words button and says why when there is nothing new today', async () => {
+    rows = [{ ...seedRows[0], label: 'review' }, ...seedRows.slice(2)]
+    await renderLog()
+    await waitForNewWordsLabel(0)
+    assert.equal(newWordsButton().disabled, true)
+    assert.match(document.body.textContent ?? '', /Hôm nay bạn chưa học từ mới nào\./)
+    // The today practice button still works from the review word.
+    assert.equal(practiceButton()?.textContent, 'Luyện từ hôm nay')
+    assert.equal(practiceButton()?.disabled, false)
+  })
+
+  it('practices the caller\'s new words of today whatever the page is showing', async () => {
+    seedMixedToday()
+    rows.push(
+      row({ id: 'old', user_id: ME, finnish_word: 'yo', translation: 'night', log_date: '2026-12-18' }),
+    )
+    await renderLog()
+    await act(async () => {
+      clickDateChip('2026-12-18')
+    })
+    await waitFor(() => !document.body.textContent?.includes('Đang tải...'), 'old day')
+    await pickLearner(OTHER)
+    await click(typeButton('Ôn lại'))
+    await waitForNewWordsLabel(2)
+
+    await click(newWordsButton())
+    await waitFor(() => practiceState() !== null, 'practice navigation')
+    const state = practiceState()
+    assert.equal(state?.date, TODAY)
+    assert.equal(state?.newOnly, true)
+    assert.deepEqual(
+      state?.lines?.map((line) => line.finnishWord),
+      ['talo', 'kissa'],
+    )
+  })
+
+  it('after midnight, the new-words button follows the new Helsinki day', async () => {
+    nowMs = RealDate.parse('2026-12-27T21:59:00Z')
+    await renderLog()
+    await waitForNewWordsLabel(2)
+    nowMs = RealDate.parse('2026-12-27T22:00:00Z')
+    await click(newWordsButton())
+    await waitFor(
+      () => (document.body.textContent ?? '').includes('Hôm nay chưa có từ mới để luyện.'),
+      'new day empty message',
+    )
+    assert.equal(practiceState(), null)
+    await waitForNewWordsLabel(0)
+    assert.equal(newWordsButton().disabled, true)
+  })
+
+  it('shows the new-words caption on the practice page', async () => {
+    const lines = [{ lineNumber: 1, finnishWord: 'kirja', translation: 'book' }]
+    await renderPractice(logPracticeLocationState(lines, TODAY, { newOnly: true }))
+    await waitFor(
+      () => (document.body.textContent ?? '').includes('Từ mới hôm nay — 1 từ'),
+      'new-words caption',
+    )
+  })
 
   it('shows the practice button from the caller\'s own words, not the learner on screen', async () => {
     await renderLog()

@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Study log: new words first, and practice today's new words
+**Date:** 2026-12-30
+**Status:** Done
+
+- `/log` now opens on «Từ mới», with «Tất cả» and «Ôn lại» beside it, each with a count. This replaces the old new/review chips. Deck chips and search combine with it, and «Bỏ lọc» clears only those two.
+- A day without new words says so and offers «Xem tất cả».
+- «Luyện từ mới hôm nay (N)» practices the caller's own `new` entries of today (Helsinki) from every deck, through the existing file-practice path. A new word reviewed again the same day stays in it, because the log keeps the first label of the day.
+- No database change. Tests: `studyLog`, `studyLogUi`, `studyLogPractice.ui`. Checks: `npm test`, `npm run lint`, `npm run build`.
+
+---
+
 ## Three word levels, «Đã thuộc» at 21 days
 **Date:** 2026-12-30
 **Status:** Done

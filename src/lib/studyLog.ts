@@ -180,6 +180,15 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     return entriesToPracticeLines(await listOwnEntries(date))
   }
 
+  /**
+   * Own words first learned on one Helsinki day (label 'new'), across all decks. A word
+   * reviewed again the same day keeps its 'new' entry, so it stays in this list.
+   */
+  async function listOwnNewPracticeLines(date: string): Promise<ValidLine[]> {
+    const entries = await listOwnEntries(date)
+    return entriesToPracticeLines(entries.filter((entry) => entry.label === 'new'))
+  }
+
   return {
     today,
     logCard,
@@ -188,6 +197,7 @@ export function createStudyLog(client: StudyLogClient, options: { now?: () => Da
     listUsers,
     listOwnEntries,
     listOwnPracticeLines,
+    listOwnNewPracticeLines,
   }
 }
 

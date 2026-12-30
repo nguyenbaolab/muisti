@@ -12,6 +12,7 @@ import {
   hasActiveStudyLogTableFilters,
   isCurrentPracticeRequest,
   isOwnStudyLogFilter,
+  newWordsPracticeButtonLabel,
   ownWordCountForDate,
   resolveStudyLogUserId,
   studyLogDateOptions,
@@ -361,6 +362,22 @@ describe('file practice preset from the study log', () => {
     )
     assert.equal(filePracticeLogCaption(TODAY, TODAY, 2), 'Từ hôm nay — 2 từ. Không ghi database.')
   })
+
+  it('keeps a new-words session apart from the all-words session of the same day', () => {
+    const all = logPracticeLocationState(lines, TODAY)
+    const newOnly = logPracticeLocationState(lines, TODAY, { newOnly: true })
+    assert.equal(readFilePracticePreset(newOnly, TODAY)?.newOnly, true)
+    assert.equal(readFilePracticePreset(all, TODAY)?.newOnly, undefined)
+    assert.notEqual(filePracticePresetKey(all), filePracticePresetKey(newOnly))
+    assert.equal(
+      filePracticeLogCaption(TODAY, TODAY, 2, true),
+      'Từ mới hôm nay — 2 từ. Không ghi database.',
+    )
+    assert.equal(
+      filePracticeLogCaption('2026-12-18', TODAY, 2, true),
+      'Từ mới ngày 2026-12-18 — 2 từ. Không ghi database.',
+    )
+  })
 })
 
 function logEntry(
@@ -414,6 +431,8 @@ describe('study log table filters', () => {
     }),
   ]
 
+  const everyType = { ...defaultStudyLogTableFilters(), label: null }
+
   it('lists unique decks from the current day rows', () => {
     assert.deepEqual(studyLogDeckOptions(entries), [
       { key: 'd1', name: 'Aika' },
@@ -424,7 +443,7 @@ describe('study log table filters', () => {
 
   it('filters by deck and by new/review, and combines both', () => {
     const byDeck = filterStudyLogEntries(entries, {
-      ...defaultStudyLogTableFilters(),
+      ...everyType,
       deckKey: 'd2',
     })
     assert.deepEqual(
@@ -433,7 +452,7 @@ describe('study log table filters', () => {
     )
 
     const byLabel = filterStudyLogEntries(entries, {
-      ...defaultStudyLogTableFilters(),
+      ...everyType,
       label: 'review',
     })
     assert.deepEqual(
@@ -454,29 +473,66 @@ describe('study log table filters', () => {
 
   it('searches word or meaning without requiring diacritics', () => {
     assert.deepEqual(
-      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'paiva' }).map(
+      filterStudyLogEntries(entries, { ...everyType, query: 'paiva' }).map(
         (entry) => entry.id,
       ),
       ['e1'],
     )
     assert.deepEqual(
-      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'nha' }).map(
+      filterStudyLogEntries(entries, { ...everyType, query: 'nha' }).map(
         (entry) => entry.id,
       ),
       ['e3'],
     )
     assert.deepEqual(
-      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'dem' }).map(
+      filterStudyLogEntries(entries, { ...everyType, query: 'dem' }).map(
         (entry) => entry.id,
       ),
       ['e4'],
     )
     assert.deepEqual(
-      filterStudyLogEntries(entries, { ...defaultStudyLogTableFilters(), query: 'yo' }).map(
+      filterStudyLogEntries(entries, { ...everyType, query: 'yo' }).map(
         (entry) => entry.id,
       ),
       ['e4'],
     )
+  })
+
+  it('starts on new words, and the word type alone does not count as a filter to clear', () => {
+    assert.deepEqual(defaultStudyLogTableFilters(), { deckKey: null, label: 'new', query: '' })
+    assert.deepEqual(
+      filterStudyLogEntries(entries, defaultStudyLogTableFilters()).map((entry) => entry.id),
+      ['e1', 'e3'],
+    )
+    for (const label of ['new', 'review', null] as const) {
+      assert.equal(hasActiveStudyLogTableFilters({ deckKey: null, label, query: '' }), false)
+    }
+  })
+
+  it('says why a word type is empty', () => {
+    const base = { unfilteredCount: 3, matchingCount: 3, filtersActive: false }
+    assert.equal(
+      studyLogTableEmptyMessage({ ...base, label: 'new' }),
+      'Ngày này không có từ mới.',
+    )
+    assert.equal(
+      studyLogTableEmptyMessage({ ...base, label: 'review' }),
+      'Ngày này không có từ ôn lại.',
+    )
+    assert.equal(
+      studyLogTableEmptyMessage({ ...base, label: 'new', filtersActive: true }),
+      'Không có từ mới nào khớp với bộ lọc.',
+    )
+    assert.equal(
+      studyLogTableEmptyMessage({ ...base, matchingCount: 0, label: 'new', filtersActive: true }),
+      'Không có từ nào khớp với bộ lọc.',
+    )
+  })
+
+  it('labels the new-words button with its count once it is known', () => {
+    assert.equal(newWordsPracticeButtonLabel(null), 'Luyện từ mới hôm nay')
+    assert.equal(newWordsPracticeButtonLabel(0), 'Luyện từ mới hôm nay (0)')
+    assert.equal(newWordsPracticeButtonLabel(7), 'Luyện từ mới hôm nay (7)')
   })
 
   it('updates counts from the filtered rows and reports an empty filter result', () => {
@@ -498,7 +554,8 @@ describe('study log table filters', () => {
     assert.equal(
       studyLogTableEmptyMessage({
         unfilteredCount: 4,
-        filteredCount: 0,
+        matchingCount: 0,
+        label: 'new',
         filtersActive: true,
       }),
       'Không có từ nào khớp với bộ lọc.',
@@ -506,7 +563,8 @@ describe('study log table filters', () => {
     assert.equal(
       studyLogTableEmptyMessage({
         unfilteredCount: 0,
-        filteredCount: 0,
+        matchingCount: 0,
+        label: 'new',
         filtersActive: false,
       }),
       'Ngày này chưa có từ nào trong nhật ký.',
@@ -542,7 +600,8 @@ describe('study log UI wiring', () => {
     assert.match(source, /ownWordCountForDate\(ownDays, selectedDate\)/)
     assert.match(source, /listOwnPracticeLines\(requestDate\)/)
     assert.match(source, /isCurrentPracticeRequest/)
-    assert.match(source, /setTableFilters\(defaultStudyLogTableFilters\(\)\)/)
+    assert.match(source, /resetTableFilters\(\)/)
+    assert.match(source, /listOwnNewPracticeLines\(liveToday\)/)
     assert.match(source, /changeLearner/)
     assert.match(source, /changeDate/)
     assert.match(source, /Luyện từ hôm nay|studyLogPracticeButtonLabel/)
