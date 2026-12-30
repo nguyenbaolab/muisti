@@ -24,6 +24,8 @@ export type EnrollResult = {
   enrolledCount: number
   /** Set when fewer words were added than today's number allows. */
   block?: NewWordBlock
+  /** The user's daily number could not be read, so nothing was added. Due words can be studied. */
+  limitUnread?: boolean
 }
 
 /** FNV-1a with a final mix: a number that spreads words evenly and is the same every time. */
@@ -88,12 +90,15 @@ export async function enrollNewWords(
   const progress = (progressData ?? []) as unknown as NewWordProgressRow[]
   const now = args.now ?? new Date()
 
-  // The user's own daily number. The first batch ignores it. Failing to read it stops the
-  // enrollment: the default could add more words than the user chose.
+  // The user's own daily number. The first batch ignores it. When it cannot be read nothing is
+  // added, because the default could add more words than the user chose.
   let perDay = DEFAULT_DAILY_NEW_WORDS.today
   if (progress.length > 0) {
     const { limits, error: limitError } = await loadDailyNewWords(client)
-    if (limitError) return fail('daily limit', limitError)
+    if (limitError) {
+      console.error('enrollNewWords: daily limit', limitError)
+      return { ...none, limitUnread: true }
+    }
     perDay = limits.get(args.deckId)?.today ?? perDay
   }
 

@@ -3,10 +3,27 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { DeckForm } from '../components/DeckForm'
 import { backLinkBlockClassName } from '../components/linkClasses'
+import {
+  DEFAULT_DAILY_NEW_WORDS,
+  dailyNewWordsMessage,
+  loadDailyNewWords,
+  saveDailyNewWords,
+  type DailyNewWords,
+} from '../lib/dailyNewWords'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'ready'
+
+/** Null when it cannot be read: the form then shows no number rather than a wrong one. */
+async function readDailyNewWords(deckId: string): Promise<DailyNewWords | null> {
+  const { limits, error } = await loadDailyNewWords(supabase)
+  if (error) {
+    console.error('EditDeckPage: daily new words', error)
+    return null
+  }
+  return limits.get(deckId) ?? DEFAULT_DAILY_NEW_WORDS
+}
 
 export function EditDeckPage() {
   const { id } = useParams<{ id: string }>()
@@ -21,6 +38,8 @@ export function EditDeckPage() {
   const [description, setDescription] = useState('')
   const [visibility, setVisibility] = useState<Deck['visibility']>('private')
   const [activePoolSize, setActivePoolSize] = useState(20)
+  const [savedNewWords, setSavedNewWords] = useState<DailyNewWords | null>(null)
+  const [newWordsPerDay, setNewWordsPerDay] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -64,6 +83,11 @@ export function EditDeckPage() {
         return
       }
 
+      const daily = await readDailyNewWords(id)
+      if (cancelled) return
+
+      setSavedNewWords(daily)
+      setNewWordsPerDay(daily?.next ?? null)
       setUserId(user.id)
       setName(deck.name)
       setMeaningLanguage(deck.meaning_language)
@@ -78,6 +102,13 @@ export function EditDeckPage() {
       cancelled = true
     }
   }, [id])
+
+  async function reloadNewWords() {
+    if (!id) return
+    const daily = await readDailyNewWords(id)
+    setSavedNewWords(daily)
+    setNewWordsPerDay(daily?.next ?? null)
+  }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -105,6 +136,22 @@ export function EditDeckPage() {
       setSaveError('Không lưu được thay đổi. Thử lại sau.')
       setSaving(false)
       return
+    }
+
+    // Only a changed number is sent, so saving other fields never touches it.
+    if (savedNewWords && newWordsPerDay !== null && newWordsPerDay !== savedNewWords.next) {
+      const result = await saveDailyNewWords(supabase, {
+        userId,
+        deckId: id,
+        words: newWordsPerDay,
+      })
+      if (result.error !== null) {
+        setSaveError(
+          `Đã lưu các thay đổi khác của deck, nhưng không lưu được số từ mới mỗi ngày (vẫn là ${savedNewWords.next}). Bấm Lưu để thử lại.`,
+        )
+        setSaving(false)
+        return
+      }
     }
 
     navigate('/decks', { replace: true, state: { success: `Đã cập nhật deck «${trimmedName}».` } })
@@ -159,12 +206,29 @@ export function EditDeckPage() {
 
       <form className="mt-6" onSubmit={(e) => void handleSave(e)}>
         <DeckForm
-          values={{ name, meaningLanguage, description, visibility, activePoolSize }}
+          values={{
+            name,
+            meaningLanguage,
+            description,
+            visibility,
+            activePoolSize,
+            newWordsPerDay,
+          }}
           onNameChange={setName}
           onMeaningLanguageChange={setMeaningLanguage}
           onDescriptionChange={setDescription}
           onVisibilityChange={setVisibility}
           onActivePoolSizeChange={setActivePoolSize}
+          onNewWordsPerDayChange={setNewWordsPerDay}
+          newWordsHint={[
+            'Chỉ của riêng bạn. Số mới áp dụng từ ngày mai (giờ Phần Lan).',
+            savedNewWords && savedNewWords.today !== savedNewWords.next
+              ? dailyNewWordsMessage(savedNewWords)
+              : '',
+          ]
+            .join(' ')
+            .trim()}
+          onReloadNewWords={() => void reloadNewWords()}
           poolSizeValid={poolSizeValid}
           showEditPoolHint
           disabled={saving}

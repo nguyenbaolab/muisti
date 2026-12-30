@@ -1,17 +1,13 @@
 import { useState } from 'react'
 import {
   dailyNewWordsMessage,
+  NEW_WORDS_PER_DAY_CHOICES,
+  newWordsOverPoolMessage,
   saveDailyNewWords,
   type DailyNewWords,
 } from '../lib/dailyNewWords'
 import { createLatestWinsSave } from '../lib/latestWinsSave'
-import { NEW_WORDS_PER_DAY_MAX, NEW_WORDS_PER_DAY_MIN } from '../lib/newWords'
 import { supabase } from '../lib/supabase'
-
-const CHOICES = Array.from(
-  { length: NEW_WORDS_PER_DAY_MAX - NEW_WORDS_PER_DAY_MIN + 1 },
-  (_, i) => NEW_WORDS_PER_DAY_MIN + i,
-)
 
 type DailyNewWordsControlProps = {
   deckId: string
@@ -77,7 +73,7 @@ export function DailyNewWordsControl({
           onChange={(event) => void handleChange(Number(event.target.value))}
           className="w-16 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
         >
-          {CHOICES.map((choice) => (
+          {NEW_WORDS_PER_DAY_CHOICES.map((choice) => (
             <option key={choice} value={choice}>
               {choice}
             </option>
@@ -90,7 +86,7 @@ export function DailyNewWordsControl({
       </p>
       {value.next > poolSize ? (
         <p className={`max-w-xs text-xs ${muted}`}>
-          Có thể thêm ít hơn {value.next} từ vì số từ học cùng lúc là {poolSize}.
+          {newWordsOverPoolMessage(value.next, poolSize)}
         </p>
       ) : null}
       {error ? (

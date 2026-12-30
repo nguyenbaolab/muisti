@@ -1,3 +1,4 @@
+import { NEW_WORDS_PER_DAY_CHOICES, newWordsOverPoolMessage } from '../lib/dailyNewWords'
 import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import {
   NEW_WORD_DUE_BACKLOG_LIMIT,
@@ -5,6 +6,7 @@ import {
 } from '../lib/newWords'
 import { visibilityLabel } from '../lib/deckLabels'
 import type { Deck } from '../types/database'
+import { Button } from './Button'
 import { Input } from './Input'
 import { RadioGroup } from './RadioGroup'
 import { Select } from './Select'
@@ -16,6 +18,8 @@ export type DeckFormValues = {
   description: string
   visibility: Deck['visibility']
   activePoolSize: number
+  /** The signed-in user's own number for this deck. Null when it cannot be read. */
+  newWordsPerDay: number | null
 }
 
 type DeckFormProps = {
@@ -25,6 +29,11 @@ type DeckFormProps = {
   onDescriptionChange: (description: string) => void
   onVisibilityChange: (visibility: Deck['visibility']) => void
   onActivePoolSizeChange: (size: number) => void
+  onNewWordsPerDayChange: (words: number) => void
+  /** Says from when the chosen number applies, which differs between a new and a saved deck. */
+  newWordsHint: string
+  /** Read the saved number again, offered while it is null. */
+  onReloadNewWords?: () => void
   poolSizeValid: boolean
   disabled?: boolean
   autoFocusName?: boolean
@@ -38,6 +47,9 @@ export function DeckForm({
   onDescriptionChange,
   onVisibilityChange,
   onActivePoolSizeChange,
+  onNewWordsPerDayChange,
+  newWordsHint,
+  onReloadNewWords,
   poolSizeValid,
   disabled = false,
   autoFocusName = false,
@@ -106,7 +118,7 @@ export function DeckForm({
           {DECK_START_REVIEW_POOL_HINT}
         </p>
         <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm. «Số từ mới mỗi ngày» chỉnh ở trang Decks.
+          Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm.
         </p>
         {showEditPoolHint ? (
           <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
@@ -114,6 +126,39 @@ export function DeckForm({
           </p>
         ) : null}
       </div>
+      {values.newWordsPerDay === null ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p role="alert" className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+            Không tải được số từ mới mỗi ngày. Lưu deck lúc này không đổi số đó.
+          </p>
+          <Button type="button" variant="secondary" disabled={disabled} onClick={onReloadNewWords}>
+            Thử lại
+          </Button>
+        </div>
+      ) : (
+        <div>
+          <Select
+            label="Số từ mới mỗi ngày"
+            value={values.newWordsPerDay}
+            disabled={disabled}
+            onChange={(event) => onNewWordsPerDayChange(Number(event.target.value))}
+          >
+            {NEW_WORDS_PER_DAY_CHOICES.map((choice) => (
+              <option key={choice} value={choice}>
+                {choice}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+            {newWordsHint}
+          </p>
+          {values.newWordsPerDay > values.activePoolSize && poolSizeValid ? (
+            <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+              {newWordsOverPoolMessage(values.newWordsPerDay, values.activePoolSize)}
+            </p>
+          ) : null}
+        </div>
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { after, afterEach, beforeEach, describe, it, mock } from 'node:test'
-import { ENROLL_ERROR_COPY, enrollNewWords } from './enrollNewWords.ts'
+import { enrollNewWords } from './enrollNewWords.ts'
 import { helsinkiIsoDate } from './helsinkiDate.ts'
 import { computeNextReview, todayLocalIsoDate } from './srs.ts'
 
@@ -231,17 +231,31 @@ describe("the learner's own daily number", () => {
     assert.deepEqual((await db.start()).block, { kind: 'pool', poolSize: 10, freeSlots: 0 })
   })
 
-  it('adds nothing rather than guessing when the number cannot be read', async () => {
-    const quiet = console.error
-    console.error = () => {}
-    try {
-      const db = fakeDb({ poolSize: 30, learned: 5, perDay: 1 })
-      db.state.limitError = { code: '57014', message: 'timeout' }
-      assert.equal((await db.start()).fatalError, ENROLL_ERROR_COPY)
-      assert.equal(db.added(), 0)
-    } finally {
-      console.error = quiet
-    }
+  for (const perDay of [1, 7, 20]) {
+    it(`adds nothing rather than guessing when ${perDay} cannot be read, then adds ${perDay}`, async () => {
+      const quiet = console.error
+      console.error = () => {}
+      try {
+        const db = fakeDb({ poolSize: 30, learned: 5, perDay })
+        db.state.limitError = { code: '57014', message: 'timeout' }
+        assert.deepEqual(await db.start(), {
+          fatalError: null,
+          enrolledCount: 0,
+          limitUnread: true,
+        })
+        assert.equal(db.added(), 0)
+        db.state.limitError = null
+        assert.equal((await db.start()).enrolledCount, perDay)
+      } finally {
+        console.error = quiet
+      }
+    })
+  }
+
+  it('gives a new deck its first batch without reading the number', async () => {
+    const db = fakeDb({ poolSize: 30, learned: 0 })
+    db.state.limitError = { code: '57014', message: 'timeout' }
+    assert.deepEqual(await db.start(), { fatalError: null, enrolledCount: 30 })
   })
 
   it('uses 7 while the migration has not been run', async () => {
