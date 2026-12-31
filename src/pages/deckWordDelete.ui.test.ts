@@ -256,6 +256,13 @@ describe('deleting words on the deck page', () => {
     const target = button((text) => text === label)
     await act(async () => target.click())
   }
+  /** A single word is deleted from its edit form. */
+  const deleteOne = async (word: string) => {
+    if (!buttons().some((node) => node.getAttribute('aria-label') === `Xóa từ ${word}`)) {
+      await press(`Sửa thẻ ${word}`)
+    }
+    await press(`Xóa từ ${word}`)
+  }
   const tick = async (word: string) => {
     const box = document.querySelector<HTMLInputElement>(`input[aria-label="Chọn từ ${word}"]`)
     assert.ok(box, `no checkbox for ${word}`)
@@ -263,13 +270,17 @@ describe('deleting words on the deck page', () => {
   }
   const words = () =>
     ['talo', 'kissa', 'koira'].filter((word) =>
-      [...document.querySelectorAll('tbody tr')].some((row) => row.textContent?.includes(word)),
+      [...document.querySelectorAll('tbody tr')].some(
+        (row) =>
+          row.textContent?.includes(word) ||
+          [...row.querySelectorAll('input')].some((input) => input.value === word),
+      ),
     )
   const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? ''
 
   it('deletes one word after asking, and recounts the deck', async () => {
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
 
     assert.equal(confirms.length, 1)
     assert.match(confirms[0], /Xóa từ «talo»\?/)
@@ -282,6 +293,44 @@ describe('deleting words on the deck page', () => {
     await act(async () => document.querySelector<HTMLButtonElement>('#deck-detail-tab-summary')?.click())
     const stats = [...document.querySelectorAll('.grid > div')].map((node) => node.textContent)
     assert.deepEqual(stats, ['Tổng số từ2', 'Đã học1', 'Chưa học1', 'Đã thuộc0', 'Đang học1', 'Đến hạn hôm nay0'])
+  })
+
+  it('keeps delete off the rows until a word is being edited', async () => {
+    await renderDeck()
+    assert.equal(buttons().some((node) => node.getAttribute('aria-label') === 'Xóa từ talo'), false)
+    await press('Sửa thẻ talo')
+    assert.equal(button((text) => text === 'Xóa từ talo').disabled, false)
+  })
+
+  it('searches a long deck, and «select all» takes only the words on screen', async () => {
+    for (let n = 4; n <= 12; n += 1) {
+      db.vocab_items.push({ id: `x${n}`, deck_id: DECK, finnish_word: `sana${n}`, translation: `từ ${n}`, created_at: '2026-01-02T00:00:00Z' })
+    }
+    await renderDeck()
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')
+    assert.ok(search, 'no search box')
+    const type = async (value: string) => {
+      const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+      await act(async () => {
+        setValue.call(search, value)
+        search.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+    }
+    // Meaning search without the tone marks.
+    await type('nha')
+    assert.deepEqual(words(), ['talo'])
+    await press('Chọn để xóa')
+    await press('Chọn 1 từ đang hiện')
+    assert.match(document.body.textContent ?? '', /Đã chọn 1\/12 từ/)
+    await type('zzz')
+    assert.match(document.body.textContent ?? '', /Không có từ nào khớp\./)
+    await type('')
+    assert.match(document.body.textContent ?? '', /Đã chọn 1\/12 từ/)
+  })
+
+  it('has no search box on a short deck', async () => {
+    await renderDeck()
+    assert.equal(document.querySelector('input[type="search"]'), null)
   })
 
   it('deletes the ticked words in one go', async () => {
@@ -315,7 +364,9 @@ describe('deleting words on the deck page', () => {
   it('deletes nothing when the confirmation is cancelled', async () => {
     confirmAnswer = false
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
+    // The cancelled delete leaves the edit form open.
+    await press('Hủy')
     await press('Chọn để xóa')
     await tick('kissa')
     await press('Xóa 1 từ')
@@ -330,7 +381,7 @@ describe('deleting words on the deck page', () => {
     db.decks[0].visibility = 'public'
     confirmAnswer = false
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
 
     assert.match(confirms[0], /mất với cả người khác/)
   })
@@ -349,7 +400,7 @@ describe('deleting words on the deck page', () => {
     it(`keeps the word on screen and says so when the database ${mode === 'refuse' ? 'deletes 0 rows' : 'returns an error'}`, async () => {
       deleteMode = mode
       await renderDeck()
-      await press('Xóa từ talo')
+      await deleteOne('talo')
 
       assert.match(alertText(), /Không xóa được từ/)
       assert.deepEqual(words(), ['talo', 'kissa', 'koira'])
@@ -376,7 +427,7 @@ describe('deleting words on the deck page', () => {
   it('removes the word when it was deleted but the answer was lost', async () => {
     deleteMode = 'lost'
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
 
     assert.equal(alertText(), '')
     assert.deepEqual(words(), ['kissa', 'koira'])
@@ -385,7 +436,7 @@ describe('deleting words on the deck page', () => {
   it('does not claim the delete failed when the connection stays down', async () => {
     deleteMode = 'offline'
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
 
     assert.match(alertText(), /Chưa biết từ đã được xóa hay chưa/)
     assert.doesNotMatch(alertText(), /Không xóa được/)
@@ -394,7 +445,7 @@ describe('deleting words on the deck page', () => {
 
   it('leaves a word studied today in the log, its practice and the progress numbers', async () => {
     await renderDeck()
-    await press('Xóa từ talo')
+    await deleteOne('talo')
     await unmount()
 
     await render('/log', '/log', StudyLogPage)

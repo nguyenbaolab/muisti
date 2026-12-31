@@ -32,6 +32,8 @@ function statusClassName(status: VocabStatus): string {
   return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 }
 
+const labelText: Record<StudyLogLabel, string> = { new: 'Mới', review: 'Ôn lại' }
+
 function labelClassName(label: StudyLogLabel): string {
   if (label === 'new') {
     return 'text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]'
@@ -132,7 +134,7 @@ export function VocabTable({
               ) : null}
               {showLabel && item.label ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${labelClassName(item.label)}`}>
-                  {item.label}
+                  {labelText[item.label]}
                 </span>
               ) : null}
             </td>
@@ -160,7 +162,7 @@ export function VocabTable({
             ) : null}
             {showLabel && item.label ? (
               <td className={`hidden py-3 text-sm sm:table-cell ${labelClassName(item.label)}`}>
-                {item.label}
+                {labelText[item.label]}
               </td>
             ) : showLabel ? (
               <td className="hidden py-3 sm:table-cell" />

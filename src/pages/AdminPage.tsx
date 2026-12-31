@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '../components/Button'
 import { Input } from '../components/Input'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../types/database'
 
@@ -15,6 +17,7 @@ export function AdminPage() {
   const [search, setSearch] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -83,7 +86,7 @@ export function AdminPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -175,9 +178,7 @@ export function AdminPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-        Admin
-      </h1>
+      <h1 className="mb-0">Admin</h1>
       <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
         Chỉnh hạn mức sinh bài mỗi ngày và quyền admin cho từng tài khoản.
       </p>
@@ -199,22 +200,26 @@ export function AdminPage() {
       </div>
 
       {error ? (
-        <p role="alert" className="mt-4 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-          {error}
-        </p>
+        <div className="mt-4">
+          <ErrorState message={error}>
+            <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
+              Thử lại
+            </Button>
+          </ErrorState>
+        </div>
       ) : null}
 
       {loading ? (
-        <p className="mt-6 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Đang tải...
-        </p>
-      ) : filteredRows.length === 0 ? (
+        <div className="mt-6">
+          <LoadingState />
+        </div>
+      ) : error && rows.length === 0 ? null : filteredRows.length === 0 ? (
         <p className="mt-6 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           {rows.length === 0 ? 'Chưa có user nào.' : 'Không có email khớp tìm kiếm.'}
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto">
-          <table className="w-full border-collapse text-left">
+          <table className="w-full table-fixed border-collapse text-left">
             <caption className="sr-only">Danh sách user và quota sinh bài</caption>
             <thead>
               <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
@@ -226,13 +231,13 @@ export function AdminPage() {
                 </th>
                 <th
                   scope="col"
-                  className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
+                  className="w-[5.5rem] py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:w-32 dark:text-[var(--color-text-muted-dark)]"
                 >
                   Quota / ngày
                 </th>
                 <th
                   scope="col"
-                  className="py-2 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
+                  className="w-12 py-2 text-xs font-normal text-[var(--color-text-muted)] sm:w-24 dark:text-[var(--color-text-muted-dark)]"
                 >
                   Admin
                 </th>
@@ -248,8 +253,13 @@ export function AdminPage() {
                     key={row.id}
                     className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]"
                   >
-                    <td className="py-3 pr-3 break-all text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                    <td className="py-3 pr-3 wrap-anywhere text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                       {row.email}
+                      {saving ? (
+                        <p role="status" className="mt-1 text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                          Đang lưu…
+                        </p>
+                      ) : null}
                       {rowError ? (
                         <p
                           role="alert"
@@ -276,7 +286,7 @@ export function AdminPage() {
                           void saveQuota(row)
                         }}
                         aria-label={`Quota hàng ngày cho ${row.email}`}
-                        className="w-24 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] disabled:opacity-50 dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
+                        className="w-full max-w-24 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] disabled:opacity-50 dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
                       />
                     </td>
                     <td className="py-3 align-top">
