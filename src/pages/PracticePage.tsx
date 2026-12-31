@@ -361,12 +361,8 @@ export function PracticePage() {
   }
 
   function checkAnswer(loaded: LoadedExercise): boolean {
-    if (loaded.exerciseType === 'fill_blank') {
-      const content = loaded.content as FillBlankContent
-      return normalizeAnswer(typedAnswer) === normalizeAnswer(content.answer)
-    }
-    const content = loaded.content as McqContent
-    return selectedOption !== null && selectedOption === content.correct
+    const content = loaded.content as FillBlankContent
+    return normalizeAnswer(typedAnswer) === normalizeAnswer(content.answer)
   }
 
   function recordAnswer(correct: boolean, expected: string) {
@@ -379,8 +375,7 @@ export function PracticePage() {
     event.preventDefault()
     const loaded = exercise
     if (!loaded || feedback || loadingExercise) return
-    if (loaded.exerciseType === 'fill_blank' && typedAnswer.trim() === '') return
-    if (loaded.exerciseType === 'mcq' && selectedOption === null) return
+    if (loaded.exerciseType !== 'fill_blank' || typedAnswer.trim() === '') return
 
     const correct = checkAnswer(loaded)
     gradeFront(correct)
@@ -402,7 +397,7 @@ export function PracticePage() {
       if (pageState !== 'practicing') return
 
       if (feedback) {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !(event.target as Element | null)?.closest?.('a')) {
           event.preventDefault()
           void handleNextAfterFeedback()
         }
@@ -453,13 +448,19 @@ export function PracticePage() {
     return (
       <div className="mx-auto w-full max-w-xl">
         <h1>Luyện tập Level 2</h1>
-        <div className={`mt-2 ${mutedTextClassName}`}>
+        <div className={`mt-2 wrap-anywhere ${mutedTextClassName}`}>
           {deckName ? `Deck: ${deckName}` : 'Đang kiểm tra deck…'}
         </div>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Luyện fill-in-the-blank và trắc nghiệm cho các từ đã ôn đủ lâu (interval ≥ 3 ngày). Tối đa{' '}
-          {PRACTICE_SESSION_LIMIT} từ mỗi phiên. Không đổi lịch SRS.
+          Tối đa {PRACTICE_SESSION_LIMIT} từ mỗi phiên, không đổi lịch ôn.
         </p>
+        <details className="mt-3 text-sm">
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>Từ nào được luyện?</summary>
+          <p className={`mt-2 ${mutedTextClassName}`}>
+            Luyện điền chỗ trống và trắc nghiệm cho các từ đã ôn đủ lâu (lần ôn tiếp theo cách từ 3
+            ngày trở lên). Lịch ôn không thay đổi.
+          </p>
+        </details>
         <div className="mt-8">
           <Button
             type="button"
@@ -675,58 +676,68 @@ export function PracticePage() {
                 className="!text-base"
               />
             ) : (
-              <fieldset disabled={Boolean(feedback)} className="w-full border-0 p-0 disabled:opacity-60">
+              <fieldset className="w-full border-0 p-0">
                 <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Chọn đáp án</legend>
                 <div>
-                  {(exercise.content as McqContent).options.map((option, index) => {
-                    const selected = selectedOption === option
-                    return (
-                      <label
-                        key={`${exercise.id}-${option}-${index}`}
-                        className={
-                          selected
-                            ? `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-[var(--color-accent)] py-2 pl-2.5 font-medium last:border-b-0 dark:border-[var(--color-border-dark)] dark:border-l-[var(--color-accent-dark)]`
-                            : `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-transparent py-2 pl-2.5 last:border-b-0 dark:border-[var(--color-border-dark)]`
-                        }
+                {(exercise.content as McqContent).options.map((option, index) => {
+                  const mark = !feedback
+                    ? null
+                    : option === (exercise.content as McqContent).correct
+                      ? 'right'
+                      : option === selectedOption
+                        ? 'wrong'
+                        : null
+                  return (
+                    <button
+                      key={`${exercise.id}-${index}-${option}`}
+                      type="button"
+                      disabled={Boolean(feedback)}
+                      aria-pressed={selectedOption === option}
+                      onClick={() => submitMcqChoice(option)}
+                      className={`flex min-h-11 w-full items-center gap-3 border-b border-l-2 border-[var(--color-border)] py-2 pl-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:enabled:hover:bg-[var(--color-surface-dark)] ${
+                        selectedOption === option
+                          ? 'border-l-[var(--color-accent)] font-medium dark:border-l-[var(--color-accent-dark)]'
+                          : 'border-l-transparent'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-base border border-[var(--color-border)] text-xs ${mutedTextClassName} dark:border-[var(--color-border-dark)]`}
                       >
-                        <input
-                          type="radio"
-                          name="practice-mcq"
-                          value={option}
-                          checked={selected}
-                          onChange={() => submitMcqChoice(option)}
-                          className="shrink-0 accent-[var(--color-accent)]"
-                        />
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-base border border-[var(--color-border)] text-xs ${mutedTextClassName} dark:border-[var(--color-border-dark)]`}
-                        >
-                          {String.fromCharCode(65 + index)}
+                        {String.fromCharCode(65 + index)}
+                      </span>
+                      <span className="min-w-0 flex-1 wrap-anywhere text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                        {option}
+                      </span>
+                      {mark === 'right' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
+                          ✓ Đáp án đúng
                         </span>
-                        <span className="break-words text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                          {option}
+                      ) : mark === 'wrong' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+                          ✗ Bạn chọn
                         </span>
-                      </label>
-                    )
-                  })}
-                </div>
-              </fieldset>
+                      ) : null}
+                    </button>
+                  )
+                })}
+              </div>
+            </fieldset>
             )}
 
             {!feedback ? (
-              <div>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    exercise.exerciseType === 'fill_blank'
-                      ? typedAnswer.trim() === ''
-                      : selectedOption === null
-                  }
-                  className="w-full sm:w-auto"
-                >
-                  Trả lời
-                </Button>
-              </div>
+              exercise.exerciseType === 'fill_blank' ? (
+                <div>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={typedAnswer.trim() === ''}
+                    className="w-full sm:w-auto"
+                  >
+                    Trả lời
+                  </Button>
+                </div>
+              ) : null
             ) : (
               <div
                 className="border-t border-[var(--color-border)] pt-6 dark:border-[var(--color-border-dark)]"
