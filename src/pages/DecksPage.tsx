@@ -30,8 +30,11 @@ function isOwned(deck: DeckListRow, userId: string | null): boolean {
 
 export function DecksPage() {
   const location = useLocation()
-  const { success: successMessage, warning: warningMessage } =
-    (location.state as { success?: string; warning?: string } | null) ?? {}
+  const {
+    success: successMessage,
+    warning: warningMessage,
+    warningDeckId,
+  } = (location.state as { success?: string; warning?: string; warningDeckId?: string } | null) ?? {}
 
   const [userId, setUserId] = useState<string | null>(null)
   const [decks, setDecks] = useState<DeckListRow[]>([])
@@ -148,6 +151,11 @@ export function DecksPage() {
     return activeTab === 'mine' ? owned : !owned
   })
 
+  // The warning is about a new deck with no saved number. It stays in the history entry, so it is
+  // hidden once that deck has one, including after a reload.
+  const showWarning =
+    warningMessage && !loading && !(warningDeckId && dailyNewWords?.has(warningDeckId))
+
   const mineCount = decks.filter((deck) => isOwned(deck, userId)).length
   const publicCount = decks.filter((deck) => !isOwned(deck, userId)).length
 
@@ -196,7 +204,7 @@ export function DecksPage() {
           {successMessage}
         </p>
       ) : null}
-      {warningMessage ? (
+      {showWarning ? (
         <p role="alert" className="mt-2 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
           {warningMessage}
         </p>

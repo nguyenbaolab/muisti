@@ -16,6 +16,7 @@ type DailyNewWordsControlProps = {
   value: DailyNewWords
   /** decks.active_pool_size, which can hold new words back. */
   poolSize: number
+  /** Called only when a number has reached the database. */
   onSaved: (next: DailyNewWords) => void
 }
 
@@ -55,7 +56,8 @@ export function DailyNewWordsControl({
       setDraft(result.applied ?? latest.value.next)
       setJustSaved(true)
     }
-    onSaved(latest.value)
+    // Unchanged means nothing has been saved, so the deck still has no number of its own.
+    if (latest.value !== value) onSaved(latest.value)
   }
 
   const inputId = `deck-new-words-${deckId}`

@@ -4,6 +4,19 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## Six small fixes
+**Date:** 2026-12-31
+**Status:** Done in code, not deployed
+
+- Deck pages: a long unbroken string (a URL) in the description or sharer name wraps instead of scrolling the page sideways on a phone.
+- Deleting words: a lost answer no longer reads as «Không xóa được». The deck is read again; words that are gone count as deleted, and if it cannot be read the page says it does not know.
+- Edit deck: the hint under «Số từ mới mỗi ngày» states the number just chosen, marked as not saved.
+- /decks: the «không lưu được số» warning goes once that deck has a saved number.
+- Tests for the two filters that pick today's new words in a review session.
+- `supabase/schema.sql` applies on an empty database (the `profiles` select policy now follows `decks`). No migration.
+
+---
+
 ## Four fixes after the review of the daily-number change
 **Date:** 2026-12-30
 **Status:** Done in code, not deployed

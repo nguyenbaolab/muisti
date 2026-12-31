@@ -49,21 +49,6 @@ $$;
 REVOKE ALL ON FUNCTION public.is_super_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_super_admin() TO authenticated;
 
--- SELECT: own row, any admin (list), or owner of a public deck (sharer name on Decks/Preview).
--- Policy evaluates at query time — decks may be defined later in this file.
-CREATE POLICY "profiles: select own, admin, or public deck owner"
-  ON profiles FOR SELECT
-  TO authenticated
-  USING (
-    id = auth.uid()
-    OR public.is_admin()
-    OR EXISTS (
-      SELECT 1 FROM public.decks
-      WHERE decks.owner_id = profiles.id
-        AND decks.visibility = 'public'
-    )
-  );
-
 CREATE POLICY "profiles: super admin update any row"
   ON profiles FOR UPDATE
   TO authenticated
@@ -109,6 +94,21 @@ CREATE POLICY "decks: select public or own"
   ON decks FOR SELECT
   TO authenticated
   USING (visibility = 'public' OR owner_id = auth.uid());
+
+-- SELECT: own row, any admin (list), or owner of a public deck (sharer name on Decks/Preview).
+-- It is on profiles but sits here: CREATE POLICY needs decks to exist already.
+CREATE POLICY "profiles: select own, admin, or public deck owner"
+  ON profiles FOR SELECT
+  TO authenticated
+  USING (
+    id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.decks
+      WHERE decks.owner_id = profiles.id
+        AND decks.visibility = 'public'
+    )
+  );
 
 CREATE POLICY "decks: insert own"
   ON decks FOR INSERT

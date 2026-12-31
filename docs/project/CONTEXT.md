@@ -53,7 +53,7 @@ src/
     practiceSession.ts  # thuần: PracticeCard, gradePracticeCard (debt 3/2/1 + pendingTypes fill_blank), advancePracticeSession (gap = computeReinsertGap); không Supabase/React
     sessionLimits.ts    # DECK_SESSION_LIMIT (20) deck due/phiên; MIX_SESSION_LIMIT (30) mix due/phiên; PRACTICE_SESSION_LIMIT (20) Level 2 /practice; extra giữ .limit(20) inline
     deckParser.ts       # parseDeckFile — split `;`, trim, bỏ qua dòng trống mọi vị trí, max 500 dòng không trống
-    vocabCardDelete.ts  # confirm text + DELETE vocab_items in batches of 100; only returned ids count as deleted
+    vocabCardDelete.ts  # confirm text + DELETE vocab_items in batches of 100; an id counts as deleted when returned or, after a lost answer, when a re-read no longer finds it
     vocabCardEdit.ts    # validate + UPDATE vocab_items tại chỗ; retire generated_exercises cooldown 9999-12-31; 0 dòng trả về = lỗi; không đụng user_vocab_progress
     deckLabels.ts       # languageLabel / visibilityLabel / sharerNameFromEmail
     useTheme.ts         # override | system; chỉ ghi localStorage khi toggle (KI-012 Closed)

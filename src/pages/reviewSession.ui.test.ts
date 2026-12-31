@@ -303,6 +303,52 @@ describe('a deck review session', () => {
     assert.deepEqual(oldIds(session), oldest(13))
   })
 
+  /** A progress row for a word `seed` left not started. */
+  function started(index: number, id: string, reviewCount: number, dueOffset: number) {
+    progress.push({
+      id,
+      user_id: ME,
+      vocab_item_id: words[index].id,
+      ease_factor: 2.5,
+      interval_days: reviewCount === 0 ? 0 : 10,
+      review_count: reviewCount,
+      due_date: isoDay(dueOffset),
+      last_reviewed_at: reviewCount === 0 ? null : '2020-01-01T10:00:00Z',
+      vocab_items: words[index],
+    })
+  }
+
+  it('keeps no place for a word added on an earlier day and never reviewed', async () => {
+    seed(25)
+    // Two days back, so it is before today's start in every time zone.
+    started(25, 'p-left00', 0, -2)
+    started(26, 'p-left01', 0, -2)
+    // Due after every older word, so they wait their turn.
+    for (const row of progress.slice(0, 25)) row.due_date = isoDay(-30)
+    perDay = 7
+    const page = await open()
+    await page.press('Bắt đầu ôn tập')
+    const session = await page.finish()
+
+    assert.equal(newIds(session).length, 7)
+    assert.deepEqual(oldIds(session), oldest(13))
+    assert.equal(session.length, 20)
+  })
+
+  it('keeps no place for a reviewed word that is due today', async () => {
+    seed(25)
+    started(25, 'p-today0', 3, 0)
+    started(26, 'p-today1', 3, 0)
+    perDay = 7
+    const page = await open()
+    await page.press('Bắt đầu ôn tập')
+    const session = await page.finish()
+
+    assert.equal(newIds(session).length, 7)
+    assert.deepEqual(oldIds(session), oldest(13))
+    assert.equal(session.length, 20)
+  })
+
   describe('when the daily number cannot be read', () => {
     beforeEach(() => {
       console.error = () => {}
