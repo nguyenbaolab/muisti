@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { buttonPrimaryClassName, buttonSuccessClassName } from '../components/Button'
+import { cardClassName } from '../components/Card'
 import { DailyNewWordsControl } from '../components/DailyNewWordsControl'
 import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
+import { LoadingState } from '../components/PageState'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import {
@@ -160,7 +162,7 @@ export function DecksPage() {
   const publicCount = decks.filter((deck) => !isOwned(deck, userId)).length
 
   const textActionBase =
-    'inline-flex min-h-8 items-center px-2 text-sm text-[var(--color-text-muted)] no-underline dark:text-[var(--color-text-muted-dark)]'
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 text-sm text-[var(--color-text-muted)] no-underline dark:text-[var(--color-text-muted-dark)]'
   const textActionClass = `${textActionBase} hover:text-[var(--color-text)] dark:hover:text-[var(--color-text-dark)]`
   const deleteActionClass = `${textActionBase} hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-[var(--color-danger-dark)]`
 
@@ -222,9 +224,7 @@ export function DecksPage() {
 
       <TabPanel idPrefix="decks" labelledBy={activeTab} className="mt-6">
         {loading ? (
-          <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            Đang tải...
-          </p>
+          <LoadingState />
         ) : (
           <>
             {activeTab === 'public' ? (
@@ -256,7 +256,7 @@ export function DecksPage() {
             )}
           </p>
             ) : (
-          <ul className="mt-4 list-none p-0">
+          <ul className="mt-4 grid list-none gap-3 p-0 lg:grid-cols-2">
             {visibleDecks.map((deck) => {
               const owned = isOwned(deck, userId)
               const meta = owned
@@ -266,11 +266,11 @@ export function DecksPage() {
               return (
                 <li
                   key={deck.id}
-                  className="flex flex-col gap-3 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
+                  className={`flex min-w-0 flex-col gap-3 ${cardClassName}`}
                 >
                   <Link
                     to={owned ? `/decks/${deck.id}` : `/decks/${deck.id}/preview`}
-                    className="min-w-0 no-underline"
+                    className="block min-h-[44px] min-w-0 no-underline"
                   >
                     <span className="block break-words font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                       {deck.name}
@@ -280,7 +280,7 @@ export function DecksPage() {
                     </span>
                   </Link>
                   <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
-                    <span className="inline-flex min-h-8 items-center whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                    <span className="inline-flex min-h-[44px] items-center whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                       {vocabCount(deck)} từ
                     </span>
                     {owned && userId ? (

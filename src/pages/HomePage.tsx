@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { buttonPrimaryClassName } from '../components/Button'
+import { Button, buttonPrimaryClassName } from '../components/Button'
+import { cardClassName } from '../components/Card'
 import { LearningProgressSection } from '../components/LearningProgressSection'
+import { EmptyState, ErrorState, LoadingState } from '../components/PageState'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
 import { isGraduated } from '../lib/wordLevels'
@@ -360,24 +362,29 @@ export function HomePage() {
   }, [])
 
   if (loading) {
-    return <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
+    return <LoadingState />
   }
 
   if (error) {
-    return <p className="text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">{error}</p>
+    return (
+      <ErrorState message={error}>
+        <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+          Thử lại
+        </Button>
+      </ErrorState>
+    )
   }
 
   if (!summary || summary.totalDecks === 0) {
     return (
-      <div>
-        <p>Chưa có deck nào.</p>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+      <EmptyState title="Chưa có deck nào.">
+        <p>
           Tạo deck đầu tiên bằng cách tải lên một file từ vựng, mỗi dòng một từ dạng từ tiếng Phần Lan;nghĩa.
         </p>
-        <Link to="/decks/new" className={`${buttonPrimaryClassName} mt-6 inline-block no-underline`}>
+        <Link to="/decks/new" className={`${buttonPrimaryClassName} mt-4`}>
           Tạo deck mới
         </Link>
-      </div>
+      </EmptyState>
     )
   }
 
@@ -391,8 +398,9 @@ export function HomePage() {
   ]
 
   return (
-    <div>
-      <section className="rounded-base border border-[var(--color-border)] px-3 py-4 dark:border-[var(--color-border-dark)] sm:px-4">
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start">
+      <div>
+      <section className={cardClassName}>
         <h2 className="mb-1">Việc hôm nay</h2>
         {tasks.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
@@ -417,7 +425,7 @@ export function HomePage() {
         ) : null}
       </section>
 
-      <div className="mt-14 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3">
+      <div className="mt-8 grid grid-cols-3 gap-x-4 gap-y-6">
         {stats.map((stat) => (
           <div key={stat.label}>
             <p className="text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
@@ -434,6 +442,7 @@ export function HomePage() {
             </p>
           </div>
         ))}
+      </div>
       </div>
 
       <LearningProgressSection />

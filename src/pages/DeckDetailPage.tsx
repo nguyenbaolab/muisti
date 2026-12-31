@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, buttonPrimaryClassName, buttonSecondaryClassName } from '../components/Button'
 import { DeckHeader } from '../components/DeckHeader'
+import { LoadingState } from '../components/PageState'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { VocabCardRow } from '../components/VocabCardRow'
 import { VocabSelectionBar } from '../components/VocabSelectionBar'
@@ -346,7 +347,7 @@ export function DeckDetailPage() {
 
   if (status === 'loading') {
     return (
-      <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
+      <LoadingState />
     )
   }
 

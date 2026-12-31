@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button, buttonPrimaryClassName } from '../components/Button'
 import { DeckHeader } from '../components/DeckHeader'
+import { LoadingState } from '../components/PageState'
 import { backLinkBlockClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
 import { sharerNameFromEmail } from '../lib/deckLabels'
@@ -144,7 +145,7 @@ export function DeckPreviewPage() {
 
   if (status === 'loading') {
     return (
-      <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
+      <LoadingState />
     )
   }
 

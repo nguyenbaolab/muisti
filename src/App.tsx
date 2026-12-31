@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { supabase } from './lib/supabase'
 import { AdminRoute } from './components/AdminRoute'
 import { AppLayout } from './components/AppLayout'
+import { LoadingState } from './components/PageState'
 import { AdminPage } from './pages/AdminPage'
 import { HomePage } from './pages/HomePage'
 import { DecksPage } from './pages/DecksPage'
@@ -44,7 +45,11 @@ function AuthRoutes() {
   }, [])
 
   if (loading) {
-    return <div>Đang tải...</div>
+    return (
+      <div className="mx-auto max-w-5xl px-3 py-6 sm:px-6">
+        <LoadingState />
+      </div>
+    )
   }
 
   if (session) {

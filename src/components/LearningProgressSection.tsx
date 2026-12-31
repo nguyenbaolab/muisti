@@ -37,7 +37,7 @@ export function LearningProgressSection() {
   }, [])
 
   return (
-    <section aria-labelledby="learning-progress-heading" className="mt-14">
+    <section aria-labelledby="learning-progress-heading" className="min-w-0">
       <h2 id="learning-progress-heading">Tiến độ học</h2>
       {state.status === 'loading' ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">

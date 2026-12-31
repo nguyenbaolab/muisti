@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { DeckForm } from '../components/DeckForm'
+import { LoadingState } from '../components/PageState'
 import { backLinkBlockClassName } from '../components/linkClasses'
 import {
   DEFAULT_DAILY_NEW_WORDS,
@@ -166,7 +167,7 @@ export function EditDeckPage() {
 
   if (status === 'loading') {
     return (
-      <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
+      <LoadingState />
     )
   }
 
@@ -203,7 +204,7 @@ export function EditDeckPage() {
   }
 
   return (
-    <div>
+    <div className="mx-auto max-w-lg">
       <p>
         <Link to="/decks" className={backLinkBlockClassName}>
           ← Decks

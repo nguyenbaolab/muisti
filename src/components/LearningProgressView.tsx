@@ -124,7 +124,7 @@ function DeckRow({ deck }: { deck: DeckProgress }) {
     <li className={`border-b py-4 last:border-b-0 ${rule}`}>
       <Link
         to={`/decks/${deck.id}`}
-        className="break-words font-medium text-[var(--color-text)] no-underline hover:underline dark:text-[var(--color-text-dark)]"
+        className="inline-flex min-h-[44px] min-w-[44px] items-center break-words font-medium text-[var(--color-text)] no-underline hover:underline dark:text-[var(--color-text-dark)]"
       >
         {deck.name}
       </Link>

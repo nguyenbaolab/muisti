@@ -280,7 +280,7 @@ export function AdminPage() {
                       />
                     </td>
                     <td className="py-3 align-top">
-                      <label className="inline-flex items-center gap-2 text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                      <label className="inline-flex min-w-[44px] items-center gap-2 text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                         <input
                           type="checkbox"
                           checked={row.is_admin}
