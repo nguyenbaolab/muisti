@@ -91,7 +91,7 @@ describe('new words a day on the deck list', () => {
     unmount = null
   })
 
-  async function open() {
+  async function open(state?: object) {
     const { act, createElement } = await import('react')
     const { createRoot } = await import('react-dom/client')
     const { MemoryRouter } = await import('react-router-dom')
@@ -101,7 +101,10 @@ describe('new words a day on the deck list', () => {
     document.body.append(host)
     const root = createRoot(host)
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(DecksPage)))
+      const initialEntries = [{ pathname: '/decks', state }]
+      root.render(
+        createElement(MemoryRouter, { initialEntries }, createElement(DecksPage)),
+      )
     })
     unmount = async () => {
       await act(async () => root.unmount())
@@ -181,6 +184,37 @@ describe('new words a day on the deck list', () => {
     assert.doesNotMatch(page.block('Koti').textContent!, /số từ học cùng lúc là/)
     await page.choose('Koti', 15)
     assert.match(page.block('Koti').textContent!, /ít hơn 15 từ vì số từ học cùng lúc là 10\./)
+  })
+
+  const created = {
+    success: 'Đã tạo deck «Koti».',
+    warning: 'Deck «Koti» đã được tạo, nhưng không lưu được số từ mới mỗi ngày (đang là 7).',
+    warningDeckId: 'd2',
+  }
+  const WARNING = /không lưu được số từ mới mỗi ngày \(đang là 7\)/
+
+  it('keeps the warning about a new deck until that deck’s number is saved', async () => {
+    console.error = () => {}
+    const page = await open(created)
+    assert.match(page.host.textContent!, WARNING)
+
+    await page.choose('Ruoka', 9)
+    assert.match(page.host.textContent!, WARNING)
+
+    failSaves = true
+    await page.choose('Koti', 12)
+    assert.match(page.host.textContent!, WARNING)
+
+    failSaves = false
+    await page.choose('Koti', 12)
+    assert.doesNotMatch(page.host.textContent!, WARNING)
+    assert.match(page.host.textContent!, /Đã tạo deck «Koti»\./)
+  })
+
+  it('does not bring the warning back after a reload', async () => {
+    saved.set('d2', { words_per_day: 12, previous_words_per_day: 7 })
+    const page = await open(created)
+    assert.doesNotMatch(page.host.textContent!, WARNING)
   })
 
   it('shows no number at all when the saved ones cannot be read', async () => {

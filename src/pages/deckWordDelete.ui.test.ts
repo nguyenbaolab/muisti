@@ -68,8 +68,11 @@ function seed(): Database {
 }
 
 let db = seed()
-/** 'refuse' is how RLS answers someone who is not the owner: success, 0 rows. */
-let deleteMode: 'allow' | 'refuse' | 'error' = 'allow'
+/**
+ * 'refuse' is how RLS answers someone who is not the owner: success, 0 rows. 'lost' and 'offline'
+ * delete the rows but the answer never arrives; 'offline' also stays unreachable afterwards.
+ */
+let deleteMode: 'allow' | 'refuse' | 'error' | 'lost' | 'offline' = 'allow'
 let deletes: { table: string; rows: number }[] = []
 let confirms: string[] = []
 let confirmAnswer = true
@@ -126,13 +129,23 @@ const fakeSupabase = {
       tests.push(test)
       return builder
     }
+    let wordIds: unknown[] | null = null
     const run = () => {
+      // The read after a delete: the deck with whichever of those words it still has.
+      if (wordIds) {
+        if (deleteMode === 'offline') return { data: null, error: { message: 'Failed to fetch' } }
+        const left = db.vocab_items.filter((row) => wordIds!.includes(row.id))
+        return { data: { id: DECK, vocab_items: left.map((row) => ({ id: row.id })) }, error: null }
+      }
       const rows = joined(table).filter((row) => tests.every((test) => test(row)))
       if (!deleting) return { data: single ? (rows[0] ?? null) : rows, error: null }
       if (deleteMode === 'error') return { data: null, error: { message: 'permission denied' } }
       const gone = deleteMode === 'refuse' ? [] : rows
       deletes.push({ table, rows: gone.length })
       removeWords(new Set(gone.map((row) => row.id)))
+      if (deleteMode === 'lost' || deleteMode === 'offline') {
+        return { data: null, error: { message: 'TypeError: Failed to fetch' } }
+      }
       return { data: gone.map((row) => ({ id: row.id })), error: null }
     }
     const builder = {
@@ -145,7 +158,11 @@ const fakeSupabase = {
       },
       eq: (key: string, value: unknown) => keep((row) => column(row, key) === value),
       gte: (key: string, value: string) => keep((row) => (column(row, key) as string) >= value),
-      in: (key: string, values: unknown[]) => keep((row) => values.includes(column(row, key))),
+      in: (key: string, values: unknown[]) => {
+        if (key !== 'vocab_items.id') return keep((row) => values.includes(column(row, key)))
+        wordIds = values
+        return builder
+      },
       single: () => {
         single = true
         return builder
@@ -354,6 +371,25 @@ describe('deleting words on the deck page', () => {
     await press('Xóa 3 từ')
     assert.equal(alertText(), '')
     assert.equal(db.vocab_items.length, 0)
+  })
+
+  it('removes the word when it was deleted but the answer was lost', async () => {
+    deleteMode = 'lost'
+    await renderDeck()
+    await press('Xóa từ talo')
+
+    assert.equal(alertText(), '')
+    assert.deepEqual(words(), ['kissa', 'koira'])
+  })
+
+  it('does not claim the delete failed when the connection stays down', async () => {
+    deleteMode = 'offline'
+    await renderDeck()
+    await press('Xóa từ talo')
+
+    assert.match(alertText(), /Chưa biết từ đã được xóa hay chưa/)
+    assert.doesNotMatch(alertText(), /Không xóa được/)
+    assert.deepEqual(words(), ['talo', 'kissa', 'koira'])
   })
 
   it('leaves a word studied today in the log, its practice and the progress numbers', async () => {

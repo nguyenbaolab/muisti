@@ -160,7 +160,7 @@ export function CreateDeckPage() {
 
     navigate('/decks', {
       replace: true,
-      state: { success: `Đã tạo deck «${trimmedName}».`, warning },
+      state: { success: `Đã tạo deck «${trimmedName}».`, warning, warningDeckId: deck.id as string },
     })
   }
 

@@ -157,6 +157,13 @@ export function EditDeckPage() {
     navigate('/decks', { replace: true, state: { success: `Đã cập nhật deck «${trimmedName}».` } })
   }
 
+  // Shown while tomorrow's number differs from today's, counting a choice not saved yet.
+  const unsaved = savedNewWords !== null && newWordsPerDay !== savedNewWords.next
+  const pendingChange =
+    savedNewWords && newWordsPerDay !== null && (unsaved || newWordsPerDay !== savedNewWords.today)
+      ? dailyNewWordsMessage({ today: savedNewWords.today, next: newWordsPerDay })
+      : ''
+
   if (status === 'loading') {
     return (
       <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
@@ -222,9 +229,8 @@ export function EditDeckPage() {
           onNewWordsPerDayChange={setNewWordsPerDay}
           newWordsHint={[
             'Chỉ của riêng bạn. Số mới áp dụng từ ngày mai (giờ Phần Lan).',
-            savedNewWords && savedNewWords.today !== savedNewWords.next
-              ? dailyNewWordsMessage(savedNewWords)
-              : '',
+            pendingChange,
+            unsaved ? 'Chưa lưu: bấm Lưu để áp dụng.' : '',
           ]
             .join(' ')
             .trim()}

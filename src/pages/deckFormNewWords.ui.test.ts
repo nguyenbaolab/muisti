@@ -150,7 +150,7 @@ describe('new words a day in the deck forms', () => {
     const listState = () => {
       const list = host.querySelector('#list')
       assert.ok(list, `still on the form: ${text()}`)
-      return JSON.parse(list.textContent!) as { success: string; warning?: string }
+      return JSON.parse(list.textContent!) as { success: string; warning?: string; warningDeckId?: string }
     }
     /** The select whose label is «Số từ mới mỗi ngày». */
     const select = () => {
@@ -234,6 +234,7 @@ describe('new words a day in the deck forms', () => {
       await page.press('Lưu deck')
       assert.match(page.listState().success, /Đã tạo deck «Ruoka»/)
       assert.match(page.listState().warning!, /không lưu được số từ mới mỗi ngày \(đang là 7\)/)
+      assert.equal(page.listState().warningDeckId, 'd9')
       assert.deepEqual(inserts, ['decks', 'vocab_items'])
     })
   })
@@ -244,6 +245,19 @@ describe('new words a day in the deck forms', () => {
       const page = await open('/decks/d1/edit')
       assert.equal(page.select()!.value, '12')
       assert.match(page.text(), /Hôm nay: 7 từ\. Từ ngày mai: 12 từ\./)
+    })
+
+    it('states the chosen number for tomorrow, not the one saved before', async () => {
+      saved = { words_per_day: 10, previous_words_per_day: 7 }
+      const page = await open('/decks/d1/edit')
+
+      await page.choose(15)
+      assert.match(page.text(), /Hôm nay: 7 từ\. Từ ngày mai: 15 từ\. Chưa lưu: bấm Lưu để áp dụng\./)
+      assert.doesNotMatch(page.text(), /Từ ngày mai: 10 từ/)
+
+      await page.choose(10)
+      assert.match(page.text(), /Hôm nay: 7 từ\. Từ ngày mai: 10 từ\./)
+      assert.doesNotMatch(page.text(), /Chưa lưu/)
     })
 
     it('does not write the number when it was not changed', async () => {

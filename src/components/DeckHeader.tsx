@@ -37,11 +37,11 @@ export function DeckHeader({
         ) : null}
       </div>
       {description ? (
-        <p className="mt-2 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+        <p className="mt-2 break-words text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           {description}
         </p>
       ) : null}
-      <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+      <p className="mt-2 break-words text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
         {metaParts.join(' · ')}
       </p>
     </div>

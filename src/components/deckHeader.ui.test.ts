@@ -25,4 +25,20 @@ describe('deck header', () => {
     assert.ok(!classes.includes('flex-1'), 'flex-1 would reset the basis to 0')
     assert.match(html, /<div class="flex flex-wrap[^"]*"><h1/)
   })
+
+  it('breaks a long unbroken string under the name instead of widening the page', () => {
+    const long = 'https://example.test/' + 'a'.repeat(200)
+    const html = renderToStaticMarkup(
+      createElement(DeckHeader, {
+        name: 'Ruoka',
+        description: long,
+        meaningLanguage: 'vi',
+        wordCount: 3,
+        sharedBy: long,
+      }),
+    )
+    const paragraphs = [...html.matchAll(/<p class="([^"]*)"/g)].map((match) => match[1].split(' '))
+    assert.equal(paragraphs.length, 2)
+    for (const classes of paragraphs) assert.ok(classes.includes('break-words'), classes.join(' '))
+  })
 })

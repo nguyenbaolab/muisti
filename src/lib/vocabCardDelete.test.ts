@@ -11,11 +11,44 @@ import {
 type Request = { table: string; deckId: unknown; ids: string[] }
 
 let requests: Request[] = []
+/** Reads made to find out what is still in the deck. */
+let checks: { deckId: unknown; ids: string[] }[] = []
 
-/** `answer` says which of the requested ids the database deletes, or that the request fails. */
-function client(answer: (ids: string[], call: number) => string[] | 'error'): VocabCardDeleteClient {
+/** The read after a delete that did not account for every id: the deck with the words left in it. */
+function deckRead(left: (ids: string[]) => string[] | 'error') {
+  const check = { deckId: undefined as unknown, ids: [] as string[] }
+  const builder = {
+    select: () => builder,
+    eq: (_key: string, value: unknown) => {
+      check.deckId = value
+      return builder
+    },
+    in: (_key: string, ids: string[]) => {
+      check.ids = ids
+      return builder
+    },
+    single: async () => {
+      checks.push(check)
+      const result = left(check.ids)
+      return result === 'error'
+        ? { data: null, error: { message: 'offline' } }
+        : { data: { id: check.deckId, vocab_items: result.map((id) => ({ id })) }, error: null }
+    },
+  }
+  return builder
+}
+
+/**
+ * `answer` says which of the requested ids the delete returns, or that the request fails.
+ * `left` says which of them the database still has when asked afterwards.
+ */
+function client(
+  answer: (ids: string[], call: number) => string[] | 'error',
+  left: (ids: string[]) => string[] | 'error' = (ids) => ids,
+): VocabCardDeleteClient {
   return {
     from(table: string) {
+      if (table === 'decks') return deckRead(left)
       const request: Request = { table, deckId: undefined, ids: [] }
       const builder = {
         delete: () => builder,
@@ -45,6 +78,7 @@ const ids = (count: number) => Array.from({ length: count }, (_, index) => `w${i
 describe('deleteVocabCards', () => {
   beforeEach(() => {
     requests = []
+    checks = []
     mock.method(console, 'error', () => {})
   })
 
@@ -95,6 +129,63 @@ describe('deleteVocabCards', () => {
     assert.equal(requests.length, 2)
     assert.equal(result.deletedIds.length, VOCAB_DELETE_BATCH_SIZE)
     assert.match(result.error ?? '', new RegExp(`còn ${VOCAB_DELETE_BATCH_SIZE + 5} từ chưa xóa được`))
+  })
+
+  it('counts words as deleted when only the answer to the delete was lost', async () => {
+    const result = await deleteVocabCards(
+      client(() => 'error', () => []),
+      { deckId: 'd1', vocabItemIds: ['a', 'b'] },
+    )
+
+    assert.deepEqual(result, { deletedIds: ['a', 'b'], error: null })
+    assert.deepEqual(checks, [{ deckId: 'd1', ids: ['a', 'b'] }])
+  })
+
+  it('goes on to the next batches after a lost answer that turns out to be a delete', async () => {
+    const all = ids(VOCAB_DELETE_BATCH_SIZE * 2 + 5)
+
+    const result = await deleteVocabCards(
+      client((requested, call) => (call === 2 ? 'error' : requested), () => []),
+      { deckId: 'd1', vocabItemIds: all },
+    )
+
+    assert.equal(requests.length, 3)
+    assert.deepEqual(result, { deletedIds: all, error: null })
+  })
+
+  it('counts words already gone, so a second try does not say they could not be deleted', async () => {
+    const result = await deleteVocabCards(client(() => [], () => []), { deckId: 'd1', vocabItemIds: ['a'] })
+
+    assert.deepEqual(result, { deletedIds: ['a'], error: null })
+  })
+
+  it('says it does not know when the connection is still down', async () => {
+    const offline = () => client(() => 'error', () => 'error')
+
+    const one = await deleteVocabCards(offline(), { deckId: 'd1', vocabItemIds: ['a'] })
+    const two = await deleteVocabCards(offline(), { deckId: 'd1', vocabItemIds: ['a', 'b'] })
+
+    assert.deepEqual(one.deletedIds, [])
+    assert.equal(
+      one.error,
+      'Chưa biết từ đã được xóa hay chưa vì không nhận được trả lời. Tải lại trang để kiểm tra.',
+    )
+    assert.match(two.error ?? '', /^Chưa biết 2 từ đã được xóa hay chưa/)
+  })
+
+  it('keeps the count of earlier batches when a later one cannot be checked', async () => {
+    const all = ids(VOCAB_DELETE_BATCH_SIZE + 5)
+
+    const result = await deleteVocabCards(
+      client((requested, call) => (call === 2 ? 'error' : requested), () => 'error'),
+      { deckId: 'd1', vocabItemIds: all },
+    )
+
+    assert.equal(result.deletedIds.length, VOCAB_DELETE_BATCH_SIZE)
+    assert.equal(
+      result.error,
+      `Đã xóa ${VOCAB_DELETE_BATCH_SIZE} từ. Chưa biết 5 từ còn lại đã được xóa hay chưa vì không nhận được trả lời. Tải lại trang để kiểm tra.`,
+    )
   })
 })
 
