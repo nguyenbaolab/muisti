@@ -40,7 +40,11 @@ export function LearningProgressSection() {
     <section aria-labelledby="learning-progress-heading" className="min-w-0">
       <h2 id="learning-progress-heading">Tiến độ học</h2>
       {state.status === 'loading' ? (
-        <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+        // Holds roughly the height of the figures and chart, so they do not push the page.
+        <p
+          role="status"
+          className="mt-2 min-h-96 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
+        >
           Đang tải tiến độ…
         </p>
       ) : state.status === 'error' ? (

@@ -137,18 +137,21 @@ function DeckRow({ deck }: { deck: DeckProgress }) {
           </span>
         ))}
       </p>
-      <p className={`mt-1 text-sm ${muted}`}>
-        Còn lại trong {deck.total} từ: {deck.notStarted} từ chưa học, {deck.notRemembered} từ chưa
-        nhớ, {deck.notGraduated} từ chưa thuộc
-      </p>
-      <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
-        {forecasts.map(({ label, forecast }) => (
-          <div key={label}>
-            <dt className={`text-xs ${muted}`}>{label}</dt>
-            <dd className="m-0">{forecastLabel(forecast)}</dd>
-          </div>
-        ))}
-      </dl>
+      <details className="text-sm">
+        <summary className={`cursor-pointer ${muted}`}>Còn lại và ngày dự kiến</summary>
+        <p className={`mt-1 ${muted}`}>
+          Còn lại trong {deck.total} từ: {deck.notStarted} từ chưa học, {deck.notRemembered} từ chưa
+          nhớ, {deck.notGraduated} từ chưa thuộc
+        </p>
+        <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
+          {forecasts.map(({ label, forecast }) => (
+            <div key={label}>
+              <dt className={`text-xs ${muted}`}>{label}</dt>
+              <dd className="m-0">{forecastLabel(forecast)}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </li>
   )
 }
@@ -182,17 +185,20 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
         </ul>
       )}
 
-      <p className={`mt-6 text-xs ${muted}`}>
-        Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
-        thêm từ mới, với số từ mới mỗi ngày áp dụng từ ngày mai. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
-        phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
-        hơn. “Nhớ hết” và “thuộc hết” là ngày mà từ nào cũng đã từng đạt mức đó; vài từ vẫn có thể
-        quên và cần ôn lại.
-      </p>
-      <p className={`mt-2 text-xs ${muted}`}>
-        Số theo ngày lấy từ nhật ký học (giờ Helsinki), chỉ gồm ôn theo lịch. Mỗi từ tính tối đa một
-        lượt mỗi ngày.
-      </p>
+      <details className="mt-4">
+        <summary className={`cursor-pointer text-sm ${muted}`}>Cách tính các con số</summary>
+        <p className={`mt-2 text-xs ${muted}`}>
+          Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
+          thêm từ mới, với số từ mới mỗi ngày áp dụng từ ngày mai. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
+          phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
+          hơn. “Nhớ hết” và “thuộc hết” là ngày mà từ nào cũng đã từng đạt mức đó; vài từ vẫn có thể
+          quên và cần ôn lại.
+        </p>
+        <p className={`mt-2 text-xs ${muted}`}>
+          Số theo ngày lấy từ nhật ký học (giờ Helsinki), chỉ gồm ôn theo lịch. Mỗi từ tính tối đa một
+          lượt mỗi ngày.
+        </p>
+      </details>
     </>
   )
 }
