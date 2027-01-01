@@ -41,7 +41,8 @@ const EXTRA_MODE_LABEL = 'Ôn thêm, không tính vào lịch'
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 
-/** The forms the learner used last; its presence also means a review can start without asking. */
+/** The forms the learner used last. A session that adds no new words can start with them
+ * without asking; a deck session still waits for the start button. */
 const FORMS_KEY = 'muisti-review-forms'
 const ALL_FORMS: Form[] = ['type', 'mcq_meaning', 'mcq_word']
 
@@ -160,7 +161,10 @@ function ReviewSessionView({
   const reviewMode: 'mix' | 'deck' = scopedDeckId ? 'deck' : 'mix'
 
   const [savedForms] = useState(readSavedForms)
-  const [pageState, setPageState] = useState<PageState>(savedForms ? 'loading' : 'setup')
+  // A deck session adds today's new words, which only a click may do.
+  const addsNewWords = reviewMode === 'deck' && !extraMode
+  const autoStart = savedForms !== null && !addsNewWords
+  const [pageState, setPageState] = useState<PageState>(autoStart ? 'loading' : 'setup')
   const [enabledForms, setEnabledForms] = useState<Form[]>(savedForms ?? ALL_FORMS)
   const [error, setError] = useState<string | null>(null)
   const [queue, setQueue] = useState<SessionCard[]>([])
@@ -657,10 +661,10 @@ function ReviewSessionView({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [pageState, feedback, askMode, mcqDirection, mcqOptions, saving, queue, handleNext, submitMcqChoice])
 
-  // A returning learner goes straight into the session with the forms used last. The ref keeps
-  // a repeated effect from adding today's new words twice.
+  // A returning learner goes straight into a session that adds nothing, with the forms used
+  // last. The ref keeps a repeated effect from starting it twice.
   useEffect(() => {
-    if (!savedForms || autoStartedRef.current) return
+    if (!autoStart || autoStartedRef.current) return
     autoStartedRef.current = true
     void startReview()
     // Once on arrival only, so the start function is deliberately not a dependency.
@@ -781,7 +785,11 @@ function ReviewSessionView({
                   : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
             </p>
             <p>Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.</p>
-            <p>Lần sau app vào thẳng phiên ôn; đổi hình thức hỏi ngay trong phiên.</p>
+            <p>
+              {addsNewWords
+                ? 'Lần sau app nhớ hình thức đã chọn; đổi được ngay trong phiên.'
+                : 'Lần sau app vào thẳng phiên ôn; đổi hình thức hỏi ngay trong phiên.'}
+            </p>
             <p className="hidden sm:block" aria-hidden="true">
               Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
             </p>
