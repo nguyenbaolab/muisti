@@ -114,17 +114,18 @@ export function DeckForm({
           error={poolSizeValid ? undefined : 'Nhập số nguyên từ 10 đến 30.'}
           onChange={(event) => onActivePoolSizeChange(Number(event.target.value))}
         />
-        <p className="mt-2 break-words text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          {DECK_START_REVIEW_POOL_HINT}
-        </p>
-        <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm.
-        </p>
         {showEditPoolHint ? (
-          <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+          <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
             Đổi số này không xóa từ đang học, chỉ ảnh hưởng số từ mới được thêm sau này.
           </p>
         ) : null}
+        <details className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+          <summary>Số này hoạt động thế nào?</summary>
+          <p className="mt-1 break-words">{DECK_START_REVIEW_POOL_HINT}</p>
+          <p className="mt-2">
+            Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm.
+          </p>
+        </details>
       </div>
       {values.newWordsPerDay === null ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

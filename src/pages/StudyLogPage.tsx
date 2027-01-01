@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { Select } from '../components/Select'
 import { VocabTable } from '../components/VocabTable'
 import { studyLog } from '../lib/studyLogService'
@@ -46,6 +47,9 @@ function filterChipStateClassName(selected: boolean): string {
     : `${filterChipClassName} border-[var(--color-border)] text-[var(--color-text-muted)] dark:border-[var(--color-border-dark)] dark:text-[var(--color-text-muted-dark)]`
 }
 
+/** Days offered as buttons right away; older ones are behind a disclosure. */
+const RECENT_DATE_COUNT = 7
+
 const wordTypeOptions = [
   { value: 'new', label: 'Từ mới' },
   { value: null, label: 'Tất cả' },
@@ -66,6 +70,7 @@ export function StudyLogPage() {
   const [tableFilters, setTableFilters] = useState<StudyLogTableFilters>(defaultStudyLogTableFilters)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [practiceLoading, setPracticeLoading] = useState<'day' | 'new' | null>(null)
   const [practiceError, setPracticeError] = useState<string | null>(null)
   // The caller's new words of one Helsinki day; count is null when they could not be read.
@@ -136,7 +141,7 @@ export function StudyLogPage() {
     return () => {
       cancelled = true
     }
-  }, [currentUserId, filter, selectedDate])
+  }, [currentUserId, filter, selectedDate, reloadKey])
 
   // Separate from the log load: the button is about the caller's today, whatever is on screen.
   // The filter and date are only there to refresh the count whenever the page reloads.
@@ -165,6 +170,9 @@ export function StudyLogPage() {
   const visibleDates = dateOptions.includes(selectedDate)
     ? dateOptions
     : [...dateOptions, selectedDate]
+  const recentDates = visibleDates.slice(0, RECENT_DATE_COUNT)
+  if (!recentDates.includes(selectedDate)) recentDates.push(selectedDate)
+  const olderDates = visibleDates.filter((date) => !recentDates.includes(date))
   const filtersActive = hasActiveStudyLogTableFilters(tableFilters)
   // Deck and search first, then the word type, so each type button shows what it would list.
   const matchingEntries = filterStudyLogEntries(entries, { ...tableFilters, label: null })
@@ -301,17 +309,32 @@ export function StudyLogPage() {
 
   const otherUsers = users.filter((user) => user.user_id !== currentUserId)
 
+  function dateButton(date: string) {
+    const day = studyLogDaySummary(days, date)
+    const selected = date === selectedDate
+    return (
+      <button
+        key={date}
+        type="button"
+        aria-pressed={selected}
+        onClick={() => changeDate(date)}
+        className={filterChipStateClassName(selected)}
+      >
+        {date === today ? `Hôm nay · ${day.word_count} từ` : `${date} · ${day.word_count} từ`}
+      </button>
+    )
+  }
+
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1>Nhật ký học</h1>
-          <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do. «Từ
-            mới» là từ bạn học lần đầu trong ngày đó.
-          </p>
-        </div>
-      </div>
+      <h1 className="mb-0">Nhật ký học</h1>
+      <details className={`mt-1 text-sm ${mutedTextClassName}`}>
+        <summary>Nhật ký gồm những gì?</summary>
+        <p className="mt-1">
+          Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do. «Từ
+          mới» là từ bạn học lần đầu trong ngày đó.
+        </p>
+      </details>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {showPractice ? (
@@ -377,42 +400,32 @@ export function StudyLogPage() {
         />
       </div>
 
-      {visibleDates.length > 0 ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {visibleDates.map((date) => {
-            const day = studyLogDaySummary(days, date)
-            const selected = date === selectedDate
-            return (
-              <button
-                key={date}
-                type="button"
-                onClick={() => changeDate(date)}
-                className={
-                  selected
-                    ? 'rounded-base border border-[var(--color-accent)] px-3 py-1.5 text-sm text-[var(--color-text)] dark:border-[var(--color-accent-dark)] dark:text-[var(--color-text-dark)]'
-                    : 'rounded-base border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-muted)] dark:border-[var(--color-border-dark)] dark:text-[var(--color-text-muted-dark)]'
-                }
-              >
-                {date === today ? `Hôm nay · ${day.word_count} từ` : `${date} · ${day.word_count} từ`}
-              </button>
-            )
-          })}
-        </div>
+      <div className="mt-4 flex flex-wrap gap-2">{recentDates.map(dateButton)}</div>
+      {olderDates.length > 0 ? (
+        <details className="mt-2">
+          <summary className={`text-sm ${mutedTextClassName}`}>Ngày cũ hơn ({olderDates.length})</summary>
+          <div className="mt-2 flex max-h-64 flex-wrap gap-2 overflow-y-auto p-1">
+            {olderDates.map(dateButton)}
+          </div>
+        </details>
       ) : null}
 
       {loading ? (
-        <p className={`mt-8 ${mutedTextClassName}`} role="status">
-          Đang tải...
-        </p>
+        <div className="mt-8">
+          <LoadingState />
+        </div>
       ) : null}
 
       {error ? (
-        <p
-          role="alert"
-          className="mt-8 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]"
-        >
-          {error}
-        </p>
+        <div className="mt-8">
+          <ErrorState message={error}>
+            {currentUserId ? (
+              <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
+                Thử lại
+              </Button>
+            ) : null}
+          </ErrorState>
+        </div>
       ) : null}
 
       {!loading && !error ? (

@@ -139,6 +139,18 @@ export function VocabCardRow({
               <Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>
                 Hủy
               </Button>
+              {/* Delete sits in the edit form, away from the buttons of every row. */}
+              <Button
+                type="button"
+                variant="secondary"
+                className="ml-auto text-[var(--color-danger)]! dark:text-[var(--color-danger-dark)]!"
+                loading={deleting}
+                disabled={deleteLocked}
+                aria-label={`Xóa từ ${item.finnish_word}`}
+                onClick={onDelete}
+              >
+                {deleting ? 'Đang xóa…' : 'Xóa từ'}
+              </Button>
             </div>
           </form>
         </td>
@@ -200,17 +212,6 @@ export function VocabCardRow({
             onClick={handleStartEdit}
           >
             Sửa
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            className="ml-1 px-2.5! text-[var(--color-danger)]! dark:text-[var(--color-danger-dark)]!"
-            loading={deleting}
-            disabled={deleteLocked}
-            aria-label={`Xóa từ ${item.finnish_word}`}
-            onClick={onDelete}
-          >
-            Xóa
           </Button>
         </td>
       )}
