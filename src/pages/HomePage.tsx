@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, buttonPrimaryClassName } from '../components/Button'
+import {
+  Button,
+  buttonPrimaryClassName,
+  buttonSecondaryClassName,
+} from '../components/Button'
 import { cardClassName } from '../components/Card'
 import { LearningProgressSection } from '../components/LearningProgressSection'
 import { EmptyState, ErrorState, LoadingState } from '../components/PageState'
@@ -190,20 +194,21 @@ function CheckIndicator({ done }: { done: boolean }) {
   )
 }
 
-function TaskRow({ task }: { task: HomeTask }) {
+/** A pending deck goes straight to its review session; a finished one opens the deck. */
+function TaskRow({ task, primary }: { task: HomeTask; primary: boolean }) {
   return (
     <li className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]">
       <Link
-        to={`/decks/${task.deckId}`}
-        className="flex items-start gap-3 py-4 no-underline hover:bg-[var(--color-surface)] dark:hover:bg-[var(--color-surface-dark)]"
+        to={task.done ? `/decks/${task.deckId}` : `/review/${task.deckId}`}
+        className="flex items-center gap-3 py-3 no-underline hover:bg-[var(--color-bg)] dark:hover:bg-[var(--color-bg-dark)]"
       >
         <CheckIndicator done={task.done} />
         <span className="min-w-0 flex-1">
           <span
             className={
               task.done
-                ? 'block break-words font-medium text-[var(--color-text-muted)] line-through dark:text-[var(--color-text-muted-dark)]'
-                : 'block break-words font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
+                ? 'block wrap-anywhere font-medium text-[var(--color-text-muted)] line-through dark:text-[var(--color-text-muted-dark)]'
+                : 'block wrap-anywhere font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
             }
           >
             {task.name}
@@ -212,6 +217,11 @@ function TaskRow({ task }: { task: HomeTask }) {
             {task.done ? 'Xong hôm nay' : `${task.dueCount} từ đến hạn`}
           </span>
         </span>
+        {task.done ? null : (
+          <span className={`shrink-0 ${primary ? buttonPrimaryClassName : buttonSecondaryClassName}`}>
+            Học
+          </span>
+        )}
       </Link>
     </li>
   )
@@ -221,9 +231,9 @@ function SuggestionRow({ suggestion }: { suggestion: HomeSuggestion }) {
   return (
     <Link
       to={suggestion.to}
-      className="flex items-center justify-between gap-3 py-3 text-sm text-[var(--color-text-muted)] no-underline hover:bg-[var(--color-surface)] dark:text-[var(--color-text-muted-dark)] dark:hover:bg-[var(--color-surface-dark)]"
+      className="flex min-h-[44px] items-center justify-between gap-3 py-3 text-sm text-[var(--color-text-muted)] no-underline hover:bg-[var(--color-surface)] dark:text-[var(--color-text-muted-dark)] dark:hover:bg-[var(--color-surface-dark)]"
     >
-      <span className="min-w-0 break-words">{suggestion.title}</span>
+      <span className="min-w-0 wrap-anywhere">{suggestion.title}</span>
       <span aria-hidden="true" className="shrink-0 text-base leading-none">
         ›
       </span>
@@ -308,33 +318,23 @@ export function HomePage() {
 
       let nextSuggestion: HomeSuggestion | null = null
       if (totalDueRemaining <= LOW_WORK_THRESHOLD) {
-        let startDeck: OwnedDeckRow | null = null
-        for (const deck of ownedDecks) {
-          if (vocabCount(deck) === 0) continue
-          const { data, error: startedError } = await supabase
-            .from('user_vocab_progress')
-            .select('id, vocab_items!inner(deck_id)')
-            .eq('user_id', user.id)
-            .eq('vocab_items.deck_id', deck.id)
-            .limit(1)
-
-          if (cancelled) return
-          if (startedError) {
-            setError(startedError.message)
-            setSummary(null)
-            setTasks([])
-            setSuggestion(null)
-            setLoading(false)
-            return
-          }
-          if ((data ?? []).length === 0) {
-            startDeck = deck
-            break
-          }
+        const started = await fetchAllProgressPages({ userId: user.id })
+        if (cancelled) return
+        if (started.error) {
+          setError(started.error.message)
+          setSummary(null)
+          setTasks([])
+          setSuggestion(null)
+          setLoading(false)
+          return
         }
+        const startedDecks = countByOwnedDeck(started.data, ownedIds)
+        const startDeck = ownedDecks.find(
+          (deck) => vocabCount(deck) > 0 && !startedDecks.has(deck.id),
+        )
 
         nextSuggestion = startDeck
-          ? { to: `/decks/${startDeck.id}`, title: `Bắt đầu học: ${startDeck.name}` }
+          ? { to: `/review/${startDeck.id}`, title: `Bắt đầu học: ${startDeck.name}` }
           : { to: '/decks?tab=public', title: 'Tìm deck công khai để học' }
       }
 
@@ -361,11 +361,7 @@ export function HomePage() {
     }
   }, [])
 
-  if (loading) {
-    return <LoadingState />
-  }
-
-  if (error) {
+  if (!loading && error) {
     return (
       <ErrorState message={error}>
         <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
@@ -375,7 +371,7 @@ export function HomePage() {
     )
   }
 
-  if (!summary || summary.totalDecks === 0) {
+  if (!loading && (!summary || summary.totalDecks === 0)) {
     return (
       <EmptyState title="Chưa có deck nào.">
         <p>
@@ -388,61 +384,81 @@ export function HomePage() {
     )
   }
 
-  const stats: { label: string; value: number; success?: boolean }[] = [
-    { label: 'Tổng số deck', value: summary.totalDecks },
-    { label: 'Tổng số từ', value: summary.totalWords },
-    { label: 'Đã học', value: summary.enrolledCount },
-    { label: 'Chưa học', value: summary.notEnrolledCount },
-    { label: 'Đã thuộc', value: summary.graduatedCount, success: true },
-    { label: 'Đang học', value: summary.activeCount },
-  ]
+  const stats: { label: string; value: number; success?: boolean }[] = summary
+    ? [
+        { label: 'Tổng số deck', value: summary.totalDecks },
+        { label: 'Tổng số từ', value: summary.totalWords },
+        { label: 'Đã học', value: summary.enrolledCount },
+        { label: 'Chưa học', value: summary.notEnrolledCount },
+        { label: 'Đã thuộc', value: summary.graduatedCount, success: true },
+        { label: 'Đang học', value: summary.activeCount },
+      ]
+    : []
+  const firstPending = tasks.find((task) => !task.done)?.deckId
 
+  // The progress block keeps its place from the first paint, so it loads with the summary
+  // and nothing jumps when the summary arrives.
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start">
-      <div>
-      <section className={cardClassName}>
-        <h2 className="mb-1">Việc hôm nay</h2>
-        {tasks.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            Hôm nay không còn từ nào đến hạn.
-          </p>
+      <div className="min-w-0">
+        {!summary ? (
+          <LoadingState />
         ) : (
-          <ul className="mt-2 list-none p-0">{tasks.map((task) => <TaskRow key={task.deckId} task={task} />)}</ul>
-        )}
-        {suggestion ? (
-          <div
-            className={
-              tasks.length > 0
-                ? 'mt-2 border-t border-[var(--color-border)] pt-3 dark:border-[var(--color-border-dark)]'
-                : 'mt-3'
-            }
-          >
-            <h3 className="text-sm font-medium text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-              Gợi ý
-            </h3>
-            <SuggestionRow suggestion={suggestion} />
-          </div>
-        ) : null}
-      </section>
+          <>
+            <section className={cardClassName}>
+              <h2 className="mb-1">Việc hôm nay</h2>
+              {tasks.length === 0 ? (
+                <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                  Hôm nay không còn từ nào đến hạn.
+                </p>
+              ) : (
+                <ul className="mt-2 list-none p-0">
+                  {tasks.map((task) => (
+                    <TaskRow key={task.deckId} task={task} primary={task.deckId === firstPending} />
+                  ))}
+                </ul>
+              )}
+              {suggestion ? (
+                <div
+                  className={
+                    tasks.length > 0
+                      ? 'mt-2 border-t border-[var(--color-border)] pt-3 dark:border-[var(--color-border-dark)]'
+                      : 'mt-3'
+                  }
+                >
+                  <h3 className="text-sm font-medium text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                    Gợi ý
+                  </h3>
+                  <SuggestionRow suggestion={suggestion} />
+                </div>
+              ) : null}
+            </section>
 
-      <div className="mt-8 grid grid-cols-3 gap-x-4 gap-y-6">
-        {stats.map((stat) => (
-          <div key={stat.label}>
-            <p className="text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-              {stat.label}
-            </p>
-            <p
-              className={
-                stat.success
-                  ? 'mt-1 text-xl text-[var(--color-success)] dark:text-[var(--color-success-dark)]'
-                  : 'mt-1 text-xl text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
-              }
-            >
-              {stat.value}
-            </p>
-          </div>
-        ))}
-      </div>
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                Số liệu tổng: {summary.totalWords} từ, đã thuộc {summary.graduatedCount}
+              </summary>
+              <div className="mt-2 grid grid-cols-3 gap-x-4 gap-y-4">
+                {stats.map((stat) => (
+                  <div key={stat.label}>
+                    <p className="text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                      {stat.label}
+                    </p>
+                    <p
+                      className={
+                        stat.success
+                          ? 'mt-1 text-xl text-[var(--color-success)] dark:text-[var(--color-success-dark)]'
+                          : 'mt-1 text-xl text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
+                      }
+                    >
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </>
+        )}
       </div>
 
       <LearningProgressSection />

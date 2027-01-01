@@ -43,7 +43,10 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
       </div>
 
       <div className="mt-5 flex gap-2">
-        <div className={`relative h-36 w-8 shrink-0 text-right text-[11px] tabular-nums ${muted}`}>
+        {/* On a phone the scale is written below instead, so each week is wide enough to tap. */}
+        <div
+          className={`relative hidden h-36 w-8 shrink-0 text-right text-[11px] tabular-nums sm:block ${muted}`}
+        >
           {[max, max / 2, 0].map((tick) => (
             <span
               key={tick}
@@ -94,6 +97,10 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
           </div>
         </div>
       </div>
+
+      <p className={`mt-1 text-xs tabular-nums sm:hidden ${muted}`}>
+        Vạch trên cùng: {max}, vạch giữa: {max / 2}
+      </p>
 
       {/* Fixed height, so showing a week does not move the page. */}
       <p aria-hidden="true" className="mt-2 min-h-5 text-xs text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
