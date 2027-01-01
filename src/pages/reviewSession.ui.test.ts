@@ -176,6 +176,7 @@ describe('a deck review session', () => {
     perDay = undefined
     limitFails = false
     answered = []
+    window.localStorage.clear()
   })
 
   afterEach(async () => {
@@ -220,9 +221,11 @@ describe('a deck review session', () => {
       await act(async () => element.click())
     }
     // Typing only, so every answer can be read off the prompt.
-    for (const box of [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].slice(1)) {
-      await act(async () => box.click())
-    }
+    // A remembered choice is left as it is.
+    const boxes = window.localStorage.getItem('muisti-review-forms')
+      ? []
+      : [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].slice(1)
+    for (const box of boxes) await act(async () => box.click())
 
     const answerOne = async () => {
       const meaning = /nghĩa (\d+)/.exec(text())
@@ -296,11 +299,42 @@ describe('a deck review session', () => {
     await unmount!()
     unmount = null
 
+    // Second visit: the form is remembered, but adding words still takes the click.
     const page = await open()
     await page.press('Bắt đầu ôn tập')
     const session = await page.finish()
     assert.equal(newIds(session).length, 7)
     assert.deepEqual(oldIds(session), oldest(13))
+  })
+
+  it('adds no new words on arrival, even with a remembered form', async () => {
+    seed(5)
+    perDay = 7
+    window.localStorage.setItem('muisti-review-forms', JSON.stringify(['type']))
+    const page = await open()
+    assert.ok(page.button('Bắt đầu ôn tập'))
+    assert.equal(progress.length, 5)
+    await page.press('Bắt đầu ôn tập')
+    assert.equal(progress.length, 12)
+  })
+
+  it('answers a multiple choice question with one tap, with no «Trả lời» button', async () => {
+    seed(5)
+    window.localStorage.setItem('muisti-review-forms', JSON.stringify(['mcq_word']))
+    const page = await open()
+    await page.press('Bắt đầu ôn tập')
+    assert.equal(page.button('Trả lời'), undefined)
+    const meaning = /nghĩa (\d+)/.exec(page.text())
+    assert.ok(meaning, `no prompt: ${page.text()}`)
+    const { act } = await import('react')
+    const option = [...page.host.querySelectorAll('button')].find((button) =>
+      button.textContent?.endsWith(`sana${meaning[1]}`),
+    )
+    assert.ok(option, `no option: ${page.text()}`)
+    await act(async () => option.click())
+    assert.match(page.text(), /Đúng!/)
+    assert.equal(answered.length, 1)
+    assert.ok(page.button('Tiếp theo'))
   })
 
   /** A progress row for a word `seed` left not started. */

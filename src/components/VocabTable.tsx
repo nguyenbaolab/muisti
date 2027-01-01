@@ -32,6 +32,8 @@ function statusClassName(status: VocabStatus): string {
   return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 }
 
+const labelText: Record<StudyLogLabel, string> = { new: 'Mới', review: 'Ôn lại' }
+
 function labelClassName(label: StudyLogLabel): string {
   if (label === 'new') {
     return 'text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]'
@@ -57,7 +59,7 @@ export function VocabTable({
   }
 
   return (
-    <table className="w-full border-collapse text-left">
+    <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
@@ -113,7 +115,7 @@ export function VocabTable({
             key={item.id}
             className="border-b border-[var(--color-border)] last:border-b-0 dark:border-[var(--color-border-dark)]"
           >
-            <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+            <td className="py-3 pr-3 wrap-anywhere text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
               {item.finnish_word}
               {showStatus && item.status ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
@@ -132,20 +134,20 @@ export function VocabTable({
               ) : null}
               {showLabel && item.label ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${labelClassName(item.label)}`}>
-                  {item.label}
+                  {labelText[item.label]}
                 </span>
               ) : null}
             </td>
-            <td className="py-3 pr-3 break-words text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+            <td className="py-3 pr-3 wrap-anywhere text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
               {item.translation}
             </td>
             {showDeck ? (
-              <td className="hidden py-3 pr-3 break-words text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
+              <td className="hidden py-3 pr-3 wrap-anywhere text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
                 {item.deck_name ?? ''}
               </td>
             ) : null}
             {showLearner ? (
-              <td className="hidden py-3 pr-3 break-words text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
+              <td className="hidden py-3 pr-3 wrap-anywhere text-sm text-[var(--color-text)] sm:table-cell dark:text-[var(--color-text-dark)]">
                 {item.learner_name ?? ''}
               </td>
             ) : null}
@@ -160,7 +162,7 @@ export function VocabTable({
             ) : null}
             {showLabel && item.label ? (
               <td className={`hidden py-3 text-sm sm:table-cell ${labelClassName(item.label)}`}>
-                {item.label}
+                {labelText[item.label]}
               </td>
             ) : showLabel ? (
               <td className="hidden py-3 sm:table-cell" />

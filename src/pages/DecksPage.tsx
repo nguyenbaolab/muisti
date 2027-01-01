@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { buttonPrimaryClassName, buttonSuccessClassName } from '../components/Button'
+import { cardClassName } from '../components/Card'
 import { DailyNewWordsControl } from '../components/DailyNewWordsControl'
 import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
+import { LoadingState } from '../components/PageState'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
 import {
@@ -160,7 +162,7 @@ export function DecksPage() {
   const publicCount = decks.filter((deck) => !isOwned(deck, userId)).length
 
   const textActionBase =
-    'inline-flex min-h-8 items-center px-2 text-sm text-[var(--color-text-muted)] no-underline dark:text-[var(--color-text-muted-dark)]'
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 text-sm text-[var(--color-text-muted)] no-underline dark:text-[var(--color-text-muted-dark)]'
   const textActionClass = `${textActionBase} hover:text-[var(--color-text)] dark:hover:text-[var(--color-text-dark)]`
   const deleteActionClass = `${textActionBase} hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-[var(--color-danger-dark)]`
 
@@ -177,12 +179,16 @@ export function DecksPage() {
           </Link>
         </div>
       </div>
-      <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Mỗi ngày vào một hoặc vài deck để học từ mới và ôn bài, sau đó vào Ôn tập để ôn thêm một lượt.
-      </p>
-      <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Hoặc dùng &quot;Luyện file tự do&quot; để upload file từ vựng và luyện nhanh, không lưu vào deck.
-      </p>
+      <details className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+        <summary>Cách học</summary>
+        <p className="mt-1">
+          Mỗi ngày vào một hoặc vài deck để học từ mới và ôn bài, sau đó vào Ôn tập để ôn thêm một lượt.
+        </p>
+        <p className="mt-2">
+          Hoặc dùng &quot;Luyện file tự do&quot; để upload file từ vựng và luyện nhanh, không lưu vào deck.
+        </p>
+        <p className="mt-2 break-words">{DECK_START_REVIEW_POOL_HINT}</p>
+      </details>
 
       <Tabs
         idPrefix="decks"
@@ -222,20 +228,14 @@ export function DecksPage() {
 
       <TabPanel idPrefix="decks" labelledBy={activeTab} className="mt-6">
         {loading ? (
-          <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            Đang tải...
-          </p>
+          <LoadingState />
         ) : (
           <>
             {activeTab === 'public' ? (
               <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                 Deck công khai của người khác. Bấm vào để xem trước, rồi clone về để học.
               </p>
-            ) : (
-              <p className="break-words text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                {DECK_START_REVIEW_POOL_HINT}
-              </p>
-            )}
+            ) : null}
             {visibleDecks.length === 0 ? (
           <p
             className="mt-2 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
@@ -256,7 +256,7 @@ export function DecksPage() {
             )}
           </p>
             ) : (
-          <ul className="mt-4 list-none p-0">
+          <ul className="mt-4 grid list-none items-start gap-3 p-0 lg:grid-cols-2">
             {visibleDecks.map((deck) => {
               const owned = isOwned(deck, userId)
               const meta = owned
@@ -266,11 +266,11 @@ export function DecksPage() {
               return (
                 <li
                   key={deck.id}
-                  className="flex flex-col gap-3 border-b border-[var(--color-border)] py-4 last:border-b-0 hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:hover:bg-[var(--color-surface-dark)]"
+                  className={`flex min-w-0 flex-col gap-2 ${cardClassName}`}
                 >
                   <Link
                     to={owned ? `/decks/${deck.id}` : `/decks/${deck.id}/preview`}
-                    className="min-w-0 no-underline"
+                    className="block min-h-[44px] min-w-0 no-underline"
                   >
                     <span className="block break-words font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                       {deck.name}
@@ -279,58 +279,65 @@ export function DecksPage() {
                       {meta}
                     </span>
                   </Link>
-                  <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
-                    <span className="inline-flex min-h-8 items-center whitespace-nowrap text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                      {vocabCount(deck)} từ
-                    </span>
-                    {owned && userId ? (
-                      <OwnedDeckPoolSizeControl
-                        deckId={deck.id}
-                        deckName={deck.name}
-                        ownerId={userId}
-                        value={deck.active_pool_size}
-                        onSaved={(next) => {
-                          setDecks((prev) =>
-                            prev.map((row) =>
-                              row.id === deck.id ? { ...row, active_pool_size: next } : row,
-                            ),
-                          )
-                        }}
-                      />
-                    ) : null}
-                    {owned && userId && dailyNewWords ? (
-                      <DailyNewWordsControl
-                        deckId={deck.id}
-                        deckName={deck.name}
-                        userId={userId}
-                        value={dailyNewWords.get(deck.id) ?? DEFAULT_DAILY_NEW_WORDS}
-                        poolSize={deck.active_pool_size}
-                        onSaved={(next) => {
-                          setDailyNewWords((prev) => new Map(prev).set(deck.id, next))
-                        }}
-                      />
-                    ) : null}
-                    {owned ? (
-                      <>
-                        <Link
-                          to={`/decks/${deck.id}/edit`}
-                          aria-label={`Sửa deck ${deck.name}`}
-                          className={textActionClass}
-                        >
-                          Sửa
-                        </Link>
-                        <button
-                          type="button"
-                          aria-label={`Xóa deck ${deck.name}`}
-                          disabled={deletingId === deck.id}
-                          onClick={() => void handleDelete(deck)}
-                          className={deleteActionClass}
-                        >
-                          {deletingId === deck.id ? 'Đang xóa…' : 'Xóa'}
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
+                  {owned && userId ? (
+                    // Numbers, edit and delete are rarely used: closed unless this deck needs attention.
+                    <details
+                      className="min-w-0 border-t border-[var(--color-border)] dark:border-[var(--color-border-dark)]"
+                      open={warningMessage && warningDeckId === deck.id ? true : undefined}
+                    >
+                      <summary className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+                        {vocabCount(deck)} từ · Tùy chọn
+                        <span className="sr-only"> cho deck {deck.name}</span>
+                      </summary>
+                      <div className="flex min-w-0 flex-col items-start gap-3 pt-2">
+                        <OwnedDeckPoolSizeControl
+                          deckId={deck.id}
+                          deckName={deck.name}
+                          ownerId={userId}
+                          value={deck.active_pool_size}
+                          onSaved={(next) => {
+                            setDecks((prev) =>
+                              prev.map((row) =>
+                                row.id === deck.id ? { ...row, active_pool_size: next } : row,
+                              ),
+                            )
+                          }}
+                        />
+                        {dailyNewWords ? (
+                          <DailyNewWordsControl
+                            deckId={deck.id}
+                            deckName={deck.name}
+                            userId={userId}
+                            value={dailyNewWords.get(deck.id) ?? DEFAULT_DAILY_NEW_WORDS}
+                            poolSize={deck.active_pool_size}
+                            onSaved={(next) => {
+                              setDailyNewWords((prev) => new Map(prev).set(deck.id, next))
+                            }}
+                          />
+                        ) : null}
+                        <div className="flex w-full items-center justify-between gap-3">
+                          <Link
+                            to={`/decks/${deck.id}/edit`}
+                            aria-label={`Sửa deck ${deck.name}`}
+                            className={textActionClass}
+                          >
+                            Sửa deck
+                          </Link>
+                          <button
+                            type="button"
+                            aria-label={`Xóa deck ${deck.name}`}
+                            disabled={deletingId === deck.id}
+                            onClick={() => void handleDelete(deck)}
+                            className={deleteActionClass}
+                          >
+                            {deletingId === deck.id ? 'Đang xóa…' : 'Xóa deck'}
+                          </button>
+                        </div>
+                      </div>
+                    </details>
+                  ) : (
+                    <span className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">{vocabCount(deck)} từ</span>
+                  )}
                 </li>
               )
             })}

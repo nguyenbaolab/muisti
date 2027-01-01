@@ -165,7 +165,7 @@ export function CreateDeckPage() {
   }
 
   return (
-    <div>
+    <div className="mx-auto max-w-lg">
       <p>
           <Link to="/decks" className={backLinkBlockClassName}>
           ← Decks

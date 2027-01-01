@@ -41,6 +41,36 @@ const EXTRA_MODE_LABEL = 'Ôn thêm, không tính vào lịch'
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 
+/** The forms the learner used last. A session that adds no new words can start with them
+ * without asking; a deck session still waits for the start button. */
+const FORMS_KEY = 'muisti-review-forms'
+const ALL_FORMS: Form[] = ['type', 'mcq_meaning', 'mcq_word']
+
+const FORM_LABELS: Record<Form, { label: string; hint: string }> = {
+  type: { label: 'Gõ chữ', hint: 'Hiện nghĩa → gõ từ Phần' },
+  mcq_meaning: { label: 'Trắc nghiệm chọn nghĩa', hint: 'Hiện từ Phần → chọn nghĩa' },
+  mcq_word: { label: 'Trắc nghiệm chọn từ', hint: 'Hiện nghĩa → chọn từ Phần' },
+}
+
+function readSavedForms(): Form[] | null {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(FORMS_KEY) ?? 'null')
+    if (!Array.isArray(saved)) return null
+    const forms = ALL_FORMS.filter((form) => saved.includes(form))
+    return forms.length > 0 ? forms : null
+  } catch {
+    return null
+  }
+}
+
+function saveForms(forms: Form[]) {
+  try {
+    window.localStorage.setItem(FORMS_KEY, JSON.stringify(forms))
+  } catch {
+    // Storage blocked: the learner is asked again next time.
+  }
+}
+
 const checkboxClassName =
   'mt-1 accent-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:accent-[var(--color-accent-dark)] dark:focus-visible:outline-[var(--color-accent-dark)]'
 
@@ -111,12 +141,31 @@ export function ReviewPage() {
   const { deckId } = useParams<{ deckId?: string }>()
   const scopedDeckId = deckId?.trim() || null
   const extraMode = useMatch('/review/:deckId/extra') !== null
+  // A new session for each address, so moving between them never keeps the old one.
+  return (
+    <ReviewSessionView
+      key={`${scopedDeckId ?? ''}:${extraMode}`}
+      scopedDeckId={scopedDeckId}
+      extraMode={extraMode}
+    />
+  )
+}
+
+function ReviewSessionView({
+  scopedDeckId,
+  extraMode,
+}: {
+  scopedDeckId: string | null
+  extraMode: boolean
+}) {
   const reviewMode: 'mix' | 'deck' = scopedDeckId ? 'deck' : 'mix'
 
-  const [pageState, setPageState] = useState<PageState>('setup')
-  const [typeEnabled, setTypeEnabled] = useState(true)
-  const [mcqMeaningEnabled, setMcqMeaningEnabled] = useState(true)
-  const [mcqWordEnabled, setMcqWordEnabled] = useState(true)
+  const [savedForms] = useState(readSavedForms)
+  // A deck session adds today's new words, which only a click may do.
+  const addsNewWords = reviewMode === 'deck' && !extraMode
+  const autoStart = savedForms !== null && !addsNewWords
+  const [pageState, setPageState] = useState<PageState>(autoStart ? 'loading' : 'setup')
+  const [enabledForms, setEnabledForms] = useState<Form[]>(savedForms ?? ALL_FORMS)
   const [error, setError] = useState<string | null>(null)
   const [queue, setQueue] = useState<SessionCard[]>([])
   const [askMode, setAskMode] = useState<AskMode>('type')
@@ -143,6 +192,7 @@ export function ReviewPage() {
   const [elapsedSec, setElapsedSec] = useState(0)
   const [questionNumber, setQuestionNumber] = useState(0)
   const typedInputRef = useRef<HTMLInputElement | null>(null)
+  const autoStartedRef = useRef(false)
 
   useEffect(() => {
     if (!scopedDeckId) {
@@ -195,11 +245,9 @@ export function ReviewPage() {
     }
   }, [scopedDeckId])
 
-  const enabledForms: Form[] = [
-    ...(typeEnabled ? (['type'] as const) : []),
-    ...(mcqMeaningEnabled ? (['mcq_meaning'] as const) : []),
-    ...(mcqWordEnabled ? (['mcq_word'] as const) : []),
-  ]
+  function toggleForm(form: Form, on: boolean) {
+    setEnabledForms(ALL_FORMS.filter((f) => (f === form ? on : enabledForms.includes(f))))
+  }
 
   function presentCard(
     nextQueue: SessionCard[],
@@ -246,6 +294,7 @@ export function ReviewPage() {
   async function startReview() {
     if (enabledForms.length === 0) return
 
+    saveForms(enabledForms)
     setPageState('loading')
     setSessionStartTime(Date.now())
     setCompletedCards([])
@@ -461,22 +510,7 @@ export function ReviewPage() {
     return null
   }
 
-  function checkAnswer(card: SessionCard): boolean {
-    if (askMode === 'type') {
-      return normalizeAnswer(typedAnswer) === normalizeAnswer(card.finnishWord)
-    }
-    const correctValue = mcqDirection === 'meaning' ? card.translation : card.finnishWord
-    return selectedOption !== null && selectedOption === correctValue
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const card = queue[0]
-    if (!card || feedback || saving) return
-    if (askMode === 'mcq' && selectedOption === null) return
-    if (askMode === 'type' && typedAnswer.trim() === '') return
-
-    const correct = checkAnswer(card)
+  async function gradeAnswer(card: SessionCard, correct: boolean) {
     if (!correct) {
       const nextTotalWrong = card.totalWrong + 1
       const debtAdd = nextTotalWrong === 1 ? 3 : nextTotalWrong === 2 ? 2 : 1
@@ -509,6 +543,24 @@ export function ReviewPage() {
       })
     }
     setFeedback({ correct: true, debtAdd: 0 })
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const card = queue[0]
+    if (!card || feedback || saving) return
+    if (askMode !== 'type' || typedAnswer.trim() === '') return
+    await gradeAnswer(card, normalizeAnswer(typedAnswer) === normalizeAnswer(card.finnishWord))
+  }
+
+  /** Tapping an option is the answer; there is no second button. */
+  async function submitMcqChoice(chosen: string) {
+    const card = queue[0]
+    if (!card || feedback || saving) return
+    setSelectedOption(chosen)
+    setError(null)
+    const correctValue = mcqDirection === 'meaning' ? card.translation : card.finnishWord
+    await gradeAnswer(card, chosen === correctValue)
   }
 
   async function loadRemainingDue() {
@@ -581,52 +633,14 @@ export function ReviewPage() {
     presentCard(result.queue, enabledForms, finnishPool, meaningPool)
   }
 
-  async function submitMcqChoice(chosen: string) {
-    const card = queue[0]
-    if (!card || feedback || saving) return
-
-    const correctValue = mcqDirection === 'meaning' ? card.translation : card.finnishWord
-    const correct = chosen === correctValue
-    if (!correct) {
-      const nextTotalWrong = card.totalWrong + 1
-      const debtAdd = nextTotalWrong === 1 ? 3 : nextTotalWrong === 2 ? 2 : 1
-      setQueue((prev) => {
-        const current = prev[0]
-        if (!current) return prev
-        return [applyWrong(current), ...prev.slice(1)]
-      })
-      setFeedback({ correct: false, debtAdd })
-      return
-    }
-
-    if (extraMode) {
-      setFeedback({ correct: true, debtAdd: 0 })
-      return
-    }
-
-    if (!card.persisted) {
-      setSaving(true)
-      const persistError = await persistCard(card)
-      setSaving(false)
-      if (persistError) {
-        setError(persistError)
-        return
-      }
-      setQueue((prev) => {
-        const current = prev[0]
-        if (!current) return prev
-        return [{ ...current, persisted: true }, ...prev.slice(1)]
-      })
-    }
-    setFeedback({ correct: true, debtAdd: 0 })
-  }
-
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (pageState !== 'reviewing') return
 
       if (feedback) {
-        if (event.key === 'Enter') {
+        // Enter on the form choice opens or ticks it; it must not skip the answer.
+        const onControl = (event.target as Element | null)?.closest?.('summary, input[type="checkbox"], a')
+        if (event.key === 'Enter' && !onControl) {
           event.preventDefault()
           void handleNext()
         }
@@ -638,9 +652,7 @@ export function ReviewPage() {
         const index = key.charCodeAt(0) - 65
         if (key.length === 1 && index >= 0 && index < mcqOptions.length) {
           event.preventDefault()
-          const chosen = mcqOptions[index]
-          setSelectedOption(chosen)
-          void submitMcqChoice(chosen)
+          void submitMcqChoice(mcqOptions[index])
         }
       }
     }
@@ -648,6 +660,16 @@ export function ReviewPage() {
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [pageState, feedback, askMode, mcqDirection, mcqOptions, saving, queue, handleNext, submitMcqChoice])
+
+  // A returning learner goes straight into a session that adds nothing, with the forms used
+  // last. The ref keeps a repeated effect from starting it twice.
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return
+    autoStartedRef.current = true
+    void startReview()
+    // Once on arrival only, so the start function is deliberately not a dependency.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (pageState === 'reviewing' && askMode === 'type' && !feedback) {
@@ -684,6 +706,54 @@ export function ReviewPage() {
       </div>
     ) : null
 
+  const formChoices = (keepOne: boolean) => (
+    <div className="flex flex-col gap-3">
+      {ALL_FORMS.map((form) => {
+        const checked = enabledForms.includes(form)
+        return (
+          <label key={form} className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={keepOne && checked && enabledForms.length === 1}
+              onChange={(e) => {
+                toggleForm(form, e.target.checked)
+                if (keepOne) {
+                  saveForms(
+                    ALL_FORMS.filter((f) => (f === form ? e.target.checked : enabledForms.includes(f))),
+                  )
+                }
+              }}
+              className={checkboxClassName}
+            />
+            <span>
+              <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                {FORM_LABELS[form].label}
+              </span>
+              <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
+                {FORM_LABELS[form].hint}
+              </span>
+            </span>
+          </label>
+        )
+      })}
+    </div>
+  )
+
+  const mixNote = (
+    <p className={`text-sm ${mutedTextClassName}`}>
+      Chỉ ôn từ đến hạn, không thêm từ mới.{' '}
+      <Link
+        to="/decks"
+        className="inline-flex min-h-[44px] items-center text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]"
+      >
+        Chọn deck để học từ mới
+      </Link>
+    </p>
+  )
+
+  const title = reviewMode === 'mix' ? 'Ôn từ đến hạn' : 'Ôn tập hôm nay'
+
   if (pageState === 'setup') {
     const scopeLine =
       reviewMode === 'deck'
@@ -694,77 +764,37 @@ export function ReviewPage() {
 
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Ôn tập hôm nay</h1>
+        <h1>{title}</h1>
         {extraMode ? <div className={`mt-2 ${extraBadgeClassName}`}>{EXTRA_MODE_LABEL}</div> : null}
-        <div className={`${extraMode ? 'mt-2 ' : ''}${mutedTextClassName}`}>{scopeLine}</div>
-        <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          {extraMode
-            ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
-            : scopedDeckId
-              ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (sau đợt đầu, tối đa bằng số từ mới mỗi ngày của deck).`
-              : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
-        </p>
+        <div className={`${extraMode ? 'mt-2 ' : ''}wrap-anywhere ${mutedTextClassName}`}>{scopeLine}</div>
+        {reviewMode === 'mix' ? <div className="mt-2">{mixNote}</div> : null}
 
-        <fieldset className="mt-8 w-full border-0 p-0">
+        <fieldset className="mt-6 w-full border-0 p-0">
           <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Hình thức hỏi</legend>
-          <div className="flex flex-col gap-3">
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={typeEnabled}
-                onChange={(e) => setTypeEnabled(e.target.checked)}
-                className={checkboxClassName}
-              />
-              <span>
-                <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Gõ chữ
-                </span>
-                <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện nghĩa → gõ từ Phần
-                </span>
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={mcqMeaningEnabled}
-                onChange={(e) => setMcqMeaningEnabled(e.target.checked)}
-                className={checkboxClassName}
-              />
-              <span>
-                <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Trắc nghiệm chọn nghĩa
-                </span>
-                <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện từ Phần → chọn nghĩa
-                </span>
-              </span>
-            </label>
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={mcqWordEnabled}
-                onChange={(e) => setMcqWordEnabled(e.target.checked)}
-                className={checkboxClassName}
-              />
-              <span>
-                <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Trắc nghiệm chọn từ
-                </span>
-                <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện nghĩa → chọn từ Phần
-                </span>
-              </span>
-            </label>
-          </div>
+          {formChoices(false)}
         </fieldset>
 
-        <p className={`mt-3 text-sm ${mutedTextClassName}`}>
-          Chọn ít nhất một hình thức. Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.
-        </p>
-        <p className={`mt-2 hidden text-sm sm:block ${mutedTextClassName}`} aria-hidden="true">
-          Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
-        </p>
+        <details className="mt-3 text-sm">
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>Phiên ôn hoạt động thế nào?</summary>
+          <div className={`mt-2 space-y-2 ${mutedTextClassName}`}>
+            <p>
+              {extraMode
+                ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
+                : scopedDeckId
+                  ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (sau đợt đầu, tối đa bằng số từ mới mỗi ngày của deck).`
+                  : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
+            </p>
+            <p>Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.</p>
+            <p>
+              {addsNewWords
+                ? 'Lần sau app nhớ hình thức đã chọn; đổi được ngay trong phiên.'
+                : 'Lần sau app vào thẳng phiên ôn; đổi hình thức hỏi ngay trong phiên.'}
+            </p>
+            <p className="hidden sm:block" aria-hidden="true">
+              Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
+            </p>
+          </div>
+        </details>
 
         <div className="mt-8">
           <Button
@@ -841,7 +871,7 @@ export function ReviewPage() {
             <div className={`mt-2 text-sm ${mutedTextClassName}`}>
               {reviewMode === 'deck'
                 ? 'Deck này chưa có từ nào đến hạn.'
-                : 'Quay lại sau khi có từ đến hạn.'}
+                : 'Quay lại sau khi có từ đến hạn. Muốn học từ mới, hãy vào một deck.'}
             </div>
             {newWordsBlocked ? (
               <div className={`mt-2 text-sm ${mutedTextClassName}`}>
@@ -987,10 +1017,7 @@ export function ReviewPage() {
     )
   }
 
-  const canSubmit =
-    !feedback &&
-    !saving &&
-    (askMode === 'type' ? typedAnswer.trim() !== '' : selectedOption !== null)
+  const canSubmit = !feedback && !saving && typedAnswer.trim() !== ''
 
   const completedCount = completedCards.length
   const sessionTotal = completedCards.length + queue.length
@@ -1004,7 +1031,9 @@ export function ReviewPage() {
   return (
     <div className="mx-auto w-full max-w-xl">
       <div className="flex flex-col gap-6">
-        <h1 className="sr-only">Ôn tập hôm nay</h1>
+        <h1 className="sr-only">{title}</h1>
+        {reviewMode === 'mix' ? mixNote : null}
+        {deckName ? <p className={`wrap-anywhere text-sm ${mutedTextClassName}`}>Deck: {deckName}</p> : null}
         {extraMode ? <div className={extraBadgeClassName}>{EXTRA_MODE_LABEL}</div> : null}
         {unreadNotice(questionNumber === 1 && !feedback && !saving)}
 
@@ -1062,42 +1091,51 @@ export function ReviewPage() {
               className="!text-base"
             />
           ) : (
-            <fieldset
-              disabled={Boolean(feedback) || saving}
-              className="w-full border-0 p-0 disabled:opacity-60"
-            >
+            <fieldset className="w-full border-0 p-0">
               <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>
                 {mcqDirection === 'meaning' ? 'Chọn nghĩa' : 'Chọn từ tiếng Phần Lan'}
               </legend>
               <div>
                 {mcqOptions.map((option, index) => {
-                  const selected = selectedOption === option
+                  const mark = !feedback
+                    ? null
+                    : option === (mcqDirection === 'meaning' ? card.translation : card.finnishWord)
+                      ? 'right'
+                      : option === selectedOption
+                        ? 'wrong'
+                        : null
                   return (
-                    <label
-                      key={option}
-                      className={
-                        selected
-                          ? `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-[var(--color-accent)] py-2 pl-2.5 font-medium last:border-b-0 dark:border-[var(--color-border-dark)] dark:border-l-[var(--color-accent-dark)]`
-                          : `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-transparent py-2 pl-2.5 last:border-b-0 dark:border-[var(--color-border-dark)]`
-                      }
+                    <button
+                      key={`${questionNumber}-${index}-${option}`}
+                      type="button"
+                      disabled={Boolean(feedback) || saving}
+                      aria-pressed={selectedOption === option}
+                      onClick={() => void submitMcqChoice(option)}
+                      className={`flex min-h-11 w-full items-center gap-3 border-b border-l-2 border-[var(--color-border)] py-2 pl-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:enabled:hover:bg-[var(--color-surface-dark)] ${
+                        selectedOption === option
+                          ? 'border-l-[var(--color-accent)] font-medium dark:border-l-[var(--color-accent-dark)]'
+                          : 'border-l-transparent'
+                      }`}
                     >
-                      <input
-                        type="radio"
-                        name="mcq"
-                        value={option}
-                        checked={selected}
-                        onChange={() => setSelectedOption(option)}
-                        className="shrink-0 accent-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:accent-[var(--color-accent-dark)] dark:focus-visible:outline-[var(--color-accent-dark)]"
-                      />
                       <span
+                        aria-hidden="true"
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-base border border-[var(--color-border)] text-xs ${mutedTextClassName} dark:border-[var(--color-border-dark)]`}
                       >
                         {String.fromCharCode(65 + index)}
                       </span>
-                      <span className="break-words text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                      <span className="min-w-0 flex-1 wrap-anywhere text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                         {option}
                       </span>
-                    </label>
+                      {mark === 'right' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
+                          ✓ Đáp án đúng
+                        </span>
+                      ) : mark === 'wrong' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+                          ✗ Bạn chọn
+                        </span>
+                      ) : null}
+                    </button>
                   )
                 })}
               </div>
@@ -1114,17 +1152,23 @@ export function ReviewPage() {
           ) : null}
 
           {!feedback ? (
-            <div>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!canSubmit}
-                loading={saving}
-                className="w-full sm:w-auto"
-              >
-                {saving ? 'Đang lưu…' : 'Trả lời'}
-              </Button>
-            </div>
+            askMode === 'type' ? (
+              <div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!canSubmit}
+                  loading={saving}
+                  className="w-full sm:w-auto"
+                >
+                  {saving ? 'Đang lưu…' : 'Trả lời'}
+                </Button>
+              </div>
+            ) : saving ? (
+              <p className={`text-sm ${mutedTextClassName}`} role="status">
+                Đang lưu…
+              </p>
+            ) : null
           ) : (
             <div
               className="border-t border-[var(--color-border)] pt-6 dark:border-[var(--color-border-dark)]"
@@ -1166,6 +1210,14 @@ export function ReviewPage() {
                 : 'Nhấn A–D để chọn đáp án'}
           </div>
         </form>
+
+        <details className="text-sm">
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>Đổi hình thức hỏi</summary>
+          <fieldset className="mt-2 w-full border-0 p-0">
+            <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Áp dụng từ câu sau</legend>
+            {formChoices(true)}
+          </fieldset>
+        </details>
       </div>
     </div>
   )

@@ -243,56 +243,38 @@ export function FilePracticePage() {
     setPageState('reviewing')
   }
 
-  function checkAnswer(card: SessionCard): boolean {
-    if (askMode === 'type') {
-      return normalizeAnswer(typedAnswer) === normalizeAnswer(card.finnishWord)
+  function gradeAnswer(correct: boolean) {
+    if (!correct) {
+      const card = queue[0]
+      if (!card) return
+      const nextTotalWrong = card.totalWrong + 1
+      const debtAdd = nextTotalWrong === 1 ? 3 : nextTotalWrong === 2 ? 2 : 1
+      setQueue((prev) => {
+        const current = prev[0]
+        if (!current) return prev
+        return [applyWrong(current), ...prev.slice(1)]
+      })
+      setFeedback({ correct: false, debtAdd })
+      return
     }
-    const correctValue = mcqDirection === 'meaning' ? card.translation : card.finnishWord
-    return selectedOption !== null && selectedOption === correctValue
+
+    setFeedback({ correct: true, debtAdd: 0 })
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const card = queue[0]
     if (!card || feedback) return
-    if (askMode === 'mcq' && selectedOption === null) return
-    if (askMode === 'type' && typedAnswer.trim() === '') return
-
-    const correct = checkAnswer(card)
-    if (!correct) {
-      const nextTotalWrong = card.totalWrong + 1
-      const debtAdd = nextTotalWrong === 1 ? 3 : nextTotalWrong === 2 ? 2 : 1
-      setQueue((prev) => {
-        const current = prev[0]
-        if (!current) return prev
-        return [applyWrong(current), ...prev.slice(1)]
-      })
-      setFeedback({ correct: false, debtAdd })
-      return
-    }
-
-    setFeedback({ correct: true, debtAdd: 0 })
+    if (askMode !== 'type' || typedAnswer.trim() === '') return
+    gradeAnswer(normalizeAnswer(typedAnswer) === normalizeAnswer(card.finnishWord))
   }
 
+  /** Tapping an option is the answer; there is no second button. */
   function submitMcqChoice(chosen: string) {
     const card = queue[0]
     if (!card || feedback) return
-
-    const correctValue = mcqDirection === 'meaning' ? card.translation : card.finnishWord
-    const correct = chosen === correctValue
-    if (!correct) {
-      const nextTotalWrong = card.totalWrong + 1
-      const debtAdd = nextTotalWrong === 1 ? 3 : nextTotalWrong === 2 ? 2 : 1
-      setQueue((prev) => {
-        const current = prev[0]
-        if (!current) return prev
-        return [applyWrong(current), ...prev.slice(1)]
-      })
-      setFeedback({ correct: false, debtAdd })
-      return
-    }
-
-    setFeedback({ correct: true, debtAdd: 0 })
+    setSelectedOption(chosen)
+    gradeAnswer(chosen === (mcqDirection === 'meaning' ? card.translation : card.finnishWord))
   }
 
   function handleNext() {
@@ -391,7 +373,7 @@ export function FilePracticePage() {
       if (pageState !== 'reviewing') return
 
       if (feedback) {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !(event.target as Element | null)?.closest?.('a')) {
           event.preventDefault()
           handleNext()
         }
@@ -403,9 +385,7 @@ export function FilePracticePage() {
         const index = key.charCodeAt(0) - 65
         if (key.length === 1 && index >= 0 && index < mcqOptions.length) {
           event.preventDefault()
-          const chosen = mcqOptions[index]
-          setSelectedOption(chosen)
-          submitMcqChoice(chosen)
+          submitMcqChoice(mcqOptions[index])
         }
       }
     }
@@ -581,12 +561,15 @@ export function FilePracticePage() {
           </div>
         </fieldset>
 
-        <p className={`mt-3 text-sm ${mutedTextClassName}`}>
-          Chọn ít nhất một hình thức. Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.
-        </p>
-        <p className={`mt-2 hidden text-sm sm:block ${mutedTextClassName}`} aria-hidden="true">
-          Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
-        </p>
+        <details className="mt-3 text-sm">
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>Cách hỏi và phím tắt</summary>
+          <div className={`mt-2 space-y-2 ${mutedTextClassName}`}>
+            <p>Chọn ít nhất một hình thức. Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.</p>
+            <p className="hidden sm:block" aria-hidden="true">
+              Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
+            </p>
+          </div>
+        </details>
 
         <div className="mt-8 flex flex-wrap gap-3">
           <Button
@@ -705,8 +688,7 @@ export function FilePracticePage() {
     )
   }
 
-  const canSubmit =
-    !feedback && (askMode === 'type' ? typedAnswer.trim() !== '' : selectedOption !== null)
+  const canSubmit = !feedback && typedAnswer.trim() !== ''
   const completedCount = completedCards.length
   const hudMinutes = Math.floor(elapsedSec / 60)
   const hudSeconds = String(elapsedSec % 60).padStart(2, '0')
@@ -776,39 +758,51 @@ export function FilePracticePage() {
               className="!text-base"
             />
           ) : (
-            <fieldset disabled={Boolean(feedback)} className="w-full border-0 p-0 disabled:opacity-60">
+            <fieldset className="w-full border-0 p-0">
               <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>
                 {mcqDirection === 'meaning' ? 'Chọn nghĩa' : 'Chọn từ tiếng Phần Lan'}
               </legend>
               <div>
                 {mcqOptions.map((option, index) => {
-                  const selected = selectedOption === option
+                  const mark = !feedback
+                    ? null
+                    : option === (mcqDirection === 'meaning' ? card.translation : card.finnishWord)
+                      ? 'right'
+                      : option === selectedOption
+                        ? 'wrong'
+                        : null
                   return (
-                    <label
-                      key={option}
-                      className={
-                        selected
-                          ? `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-[var(--color-accent)] py-2 pl-2.5 font-medium last:border-b-0 dark:border-[var(--color-border-dark)] dark:border-l-[var(--color-accent-dark)]`
-                          : `flex min-h-11 cursor-pointer items-center gap-3 border-b border-l-2 border-[var(--color-border)] border-l-transparent py-2 pl-2.5 last:border-b-0 dark:border-[var(--color-border-dark)]`
-                      }
+                    <button
+                      key={`${questionNumber}-${index}-${option}`}
+                      type="button"
+                      disabled={Boolean(feedback)}
+                      aria-pressed={selectedOption === option}
+                      onClick={() => submitMcqChoice(option)}
+                      className={`flex min-h-11 w-full items-center gap-3 border-b border-l-2 border-[var(--color-border)] py-2 pl-2.5 text-left last:border-b-0 enabled:cursor-pointer enabled:hover:bg-[var(--color-surface)] dark:border-[var(--color-border-dark)] dark:enabled:hover:bg-[var(--color-surface-dark)] ${
+                        selectedOption === option
+                          ? 'border-l-[var(--color-accent)] font-medium dark:border-l-[var(--color-accent-dark)]'
+                          : 'border-l-transparent'
+                      }`}
                     >
-                      <input
-                        type="radio"
-                        name="file-mcq"
-                        value={option}
-                        checked={selected}
-                        onChange={() => setSelectedOption(option)}
-                        className="shrink-0 accent-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:accent-[var(--color-accent-dark)] dark:focus-visible:outline-[var(--color-accent-dark)]"
-                      />
                       <span
+                        aria-hidden="true"
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-base border border-[var(--color-border)] text-xs ${mutedTextClassName} dark:border-[var(--color-border-dark)]`}
                       >
                         {String.fromCharCode(65 + index)}
                       </span>
-                      <span className="break-words text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
+                      <span className="min-w-0 flex-1 wrap-anywhere text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                         {option}
                       </span>
-                    </label>
+                      {mark === 'right' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
+                          ✓ Đáp án đúng
+                        </span>
+                      ) : mark === 'wrong' ? (
+                        <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
+                          ✗ Bạn chọn
+                        </span>
+                      ) : null}
+                    </button>
                   )
                 })}
               </div>
@@ -816,16 +810,18 @@ export function FilePracticePage() {
           )}
 
           {!feedback ? (
-            <div>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!canSubmit}
-                className="w-full sm:w-auto"
-              >
-                Trả lời
-              </Button>
-            </div>
+            askMode === 'type' ? (
+              <div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!canSubmit}
+                  className="w-full sm:w-auto"
+                >
+                  Trả lời
+                </Button>
+              </div>
+            ) : null
           ) : (
             <div
               className="border-t border-[var(--color-border)] pt-6 dark:border-[var(--color-border-dark)]"

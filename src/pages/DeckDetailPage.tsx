@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Button, buttonPrimaryClassName, buttonSecondaryClassName } from '../components/Button'
 import { DeckHeader } from '../components/DeckHeader'
+import { Input } from '../components/Input'
+import { LoadingState } from '../components/PageState'
 import { TabPanel, Tabs } from '../components/Tabs'
 import { VocabCardRow } from '../components/VocabCardRow'
 import { VocabSelectionBar } from '../components/VocabSelectionBar'
@@ -12,6 +14,7 @@ import {
   newWordBlockMessage,
   type DailyNewWords,
 } from '../lib/dailyNewWords'
+import { foldedIncludes } from '../lib/foldSearch'
 import { helsinkiIsoDate } from '../lib/helsinkiDate'
 import { countNewWords, newWordBlock } from '../lib/newWords'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
@@ -21,6 +24,9 @@ import { deleteVocabCards, vocabDeleteConfirmMessage } from '../lib/vocabCardDel
 import { updateVocabCard } from '../lib/vocabCardEdit'
 import { GRADUATED_INTERVAL_DAYS, isDeckGraduated, isGraduated } from '../lib/wordLevels'
 import type { Deck } from '../types/database'
+
+/** A shorter list fits on a screen or two and needs no search box. */
+const SEARCH_FROM_WORDS = 10
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'error' | 'ready'
 type ActiveTab = 'words' | 'summary'
@@ -123,6 +129,7 @@ export function DeckDetailPage() {
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set())
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleteNotice, setDeleteNotice] = useState('')
+  const [query, setQuery] = useState('')
   const selectButtonRef = useRef<HTMLButtonElement>(null)
   const refocusSelectButtonRef = useRef(false)
 
@@ -199,6 +206,7 @@ export function DeckDetailPage() {
       setSelectedIds(new Set())
       setDeleteError(null)
       setDeleteNotice('')
+      setQuery('')
       setStatus('ready')
     }
 
@@ -335,6 +343,12 @@ export function DeckDetailPage() {
     setSelectedIds((prev) => new Set([...prev].filter((wordId) => !deleted.has(wordId))))
     setDeletingIds(new Set())
     setDeleteError(error)
+    // A word deleted from its edit form takes the form with it.
+    if (editingWordId !== null && deleted.has(editingWordId)) {
+      setEditingWordId(null)
+      setEditError(null)
+      refocusSelectButtonRef.current = true
+    }
     if (deletedIds.length > 0) {
       setDeleteNotice(`Đã xóa ${deletedIds.length} từ.`)
       if (!error) {
@@ -346,7 +360,7 @@ export function DeckDetailPage() {
 
   if (status === 'loading') {
     return (
-      <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Đang tải...</p>
+      <LoadingState />
     )
   }
 
@@ -439,6 +453,17 @@ export function DeckDetailPage() {
   const estimatedDaysStudied = reviewedDates.size
   const deleting = deletingIds.size > 0
   const busy = editingWordId !== null || deleting || resetting
+  const searchable = words.length >= SEARCH_FROM_WORDS
+  const needle = searchable ? query.trim() : ''
+  // The row being edited stays on screen whatever is typed in the search box.
+  const shownWords = needle
+    ? words.filter(
+        (word) =>
+          word.id === editingWordId ||
+          foldedIncludes(word.finnish_word, needle) ||
+          foldedIncludes(word.translation, needle),
+      )
+    : words
 
   const summaryStats: { label: string; value: number; success?: boolean }[] = [
     { label: 'Tổng số từ', value: totalWords },
@@ -493,10 +518,6 @@ export function DeckDetailPage() {
           </>
         }
       />
-      <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (sau đợt đầu, tối đa{' '}
-        {newWordInfo ? `${newWordInfo.daily.today} từ hôm nay` : 'bằng số từ mới mỗi ngày của deck'}).
-      </p>
       {newWordsBlocked ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           {newWordBlockMessage(newWordsBlocked, 'now')}
@@ -504,10 +525,25 @@ export function DeckDetailPage() {
       ) : null}
       {showExtraPractice ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Bạn đã ôn xong bài hôm nay. "Ôn thêm" cho bạn luyện các từ đang học sắp đến hạn. Kết quả
-          chỉ để luyện tập, không thay đổi lịch ôn và không làm từ tốt nghiệp sớm hơn.
+          Bạn đã ôn xong bài hôm nay.
         </p>
       ) : null}
+      <details className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
+        <summary>Ôn tập hoạt động thế nào?</summary>
+        <p className="mt-1">
+          Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (sau đợt đầu, tối đa{' '}
+          {newWordInfo ? `${newWordInfo.daily.today} từ hôm nay` : 'bằng số từ mới mỗi ngày của deck'}).
+        </p>
+        {showExtraPractice ? (
+          <p className="mt-2">
+            "Ôn thêm" cho bạn luyện các từ đang học sắp đến hạn. Kết quả chỉ để luyện tập, không thay đổi
+            lịch ôn và không làm từ tốt nghiệp sớm hơn.
+          </p>
+        ) : null}
+        <p className="mt-2">
+          Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: lần ôn tiếp theo cách từ {GRADUATED_INTERVAL_DAYS} ngày trở lên. Nếu quên thì từ quay về học.
+        </p>
+      </details>
       {deckGraduated ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           Chúc mừng! Bạn đã tốt nghiệp toàn bộ deck này. Mọi từ đều đã thuộc.
@@ -534,9 +570,6 @@ export function DeckDetailPage() {
       <TabPanel idPrefix="deck-detail" labelledBy={activeTab} className="mt-6">
         {activeTab === 'words' ? (
           <>
-            <p className="mb-4 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-              Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: lần ôn tiếp theo cách từ {GRADUATED_INTERVAL_DAYS} ngày trở lên. Nếu quên thì từ quay về học.
-            </p>
             <p className="sr-only" role="status">
               {deleteNotice}
             </p>
@@ -553,8 +586,12 @@ export function DeckDetailPage() {
                   <VocabSelectionBar
                     selectedCount={selectedIds.size}
                     totalCount={words.length}
+                    shownCount={shownWords.length}
+                    allShownSelected={shownWords.every((word) => selectedIds.has(word.id))}
                     deleting={deleting}
-                    onSelectAll={() => setSelectedIds(new Set(words.map((word) => word.id)))}
+                    onSelectAll={() =>
+                      setSelectedIds((prev) => new Set([...prev, ...shownWords.map((word) => word.id)]))
+                    }
                     onClear={() => setSelectedIds(new Set())}
                     onDelete={() => void handleDeleteWords([...selectedIds])}
                     onCancel={stopSelecting}
@@ -583,12 +620,31 @@ export function DeckDetailPage() {
                 ) : null}
               </div>
             ) : null}
+            {searchable ? (
+              <div className="mb-3">
+                <Input
+                  label="Tìm từ hoặc nghĩa"
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  autoComplete="off"
+                />
+                <p className="sr-only" aria-live="polite">
+                  {needle ? `${shownWords.length} từ khớp` : ''}
+                </p>
+              </div>
+            ) : null}
+            {words.length > 0 && shownWords.length === 0 ? (
+              <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Không có từ nào khớp.</p>
+            ) : null}
             {words.length === 0 ? (
               <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
                 Deck này chưa có từ vựng.
               </p>
             ) : (
-              <table className="w-full table-fixed border-collapse text-left">
+              <table
+                className={`w-full table-fixed border-collapse text-left ${shownWords.length === 0 ? 'hidden' : ''}`}
+              >
                 <caption className="sr-only">{`Danh sách từ vựng của deck ${deck.name}`}</caption>
                 <thead>
                   <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
@@ -616,14 +672,14 @@ export function DeckDetailPage() {
                       Trạng thái
                     </th>
                     {selecting ? null : (
-                      <th scope="col" className="w-[6.5rem] py-2 text-right text-xs font-normal">
-                        <span className="sr-only">Sửa hoặc xóa thẻ</span>
+                      <th scope="col" className="w-[4rem] py-2 text-right text-xs font-normal">
+                        <span className="sr-only">Sửa thẻ</span>
                       </th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
-                  {words.map((item) => (
+                  {shownWords.map((item) => (
                     <VocabCardRow
                       key={item.id}
                       item={item}
@@ -635,7 +691,9 @@ export function DeckDetailPage() {
                       selecting={selecting}
                       selected={selectedIds.has(item.id)}
                       onToggleSelected={() => toggleSelected(item.id)}
-                      deleteLocked={busy}
+                      deleteLocked={
+                        deleting || resetting || savingWord || (editingWordId !== null && editingWordId !== item.id)
+                      }
                       deleting={deletingIds.has(item.id)}
                       onDelete={() => void handleDeleteWords([item.id])}
                       onStartEdit={() => {
@@ -676,20 +734,15 @@ export function DeckDetailPage() {
                 </div>
               ))}
             </div>
-            <div className="mt-8 space-y-1 border-t border-[var(--color-border)] pt-6 dark:border-[var(--color-border-dark)]">
-              <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Đã học gồm cả Đã thuộc. Đến hạn hôm nay gồm cả từ đã quá hạn.
-              </p>
-              <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Bắt đầu học từ: {startedLabel} (ước lượng theo ngày tạo deck)
-              </p>
-              <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Số ngày đã ôn (ước lượng): {estimatedDaysStudied} ngày
-              </p>
-              <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Số liệu ước lượng dựa trên lần ôn gần nhất của mỗi từ, có thể thấp hơn thực tế.
-              </p>
-            </div>
+            <details className="mt-8 border-t border-[var(--color-border)] pt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)] dark:border-[var(--color-border-dark)]">
+              <summary>Cách tính các số này</summary>
+              <div className="mt-1 space-y-1">
+                <p>Đã học gồm cả Đã thuộc. Đến hạn hôm nay gồm cả từ đã quá hạn.</p>
+                <p>Bắt đầu học từ: {startedLabel} (ước lượng theo ngày tạo deck)</p>
+                <p>Số ngày đã ôn (ước lượng): {estimatedDaysStudied} ngày</p>
+                <p>Số liệu ước lượng dựa trên lần ôn gần nhất của mỗi từ, có thể thấp hơn thực tế.</p>
+              </div>
+            </details>
           </>
         )}
       </TabPanel>

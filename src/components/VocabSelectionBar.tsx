@@ -3,6 +3,9 @@ import { Button } from './Button'
 type VocabSelectionBarProps = {
   selectedCount: number
   totalCount: number
+  /** Fewer than totalCount while a search hides some words. */
+  shownCount: number
+  allShownSelected: boolean
   deleting: boolean
   onSelectAll: () => void
   onClear: () => void
@@ -13,13 +16,17 @@ type VocabSelectionBarProps = {
 export function VocabSelectionBar({
   selectedCount,
   totalCount,
+  shownCount,
+  allShownSelected,
   deleting,
   onSelectAll,
   onClear,
   onDelete,
   onCancel,
 }: VocabSelectionBarProps) {
-  const allSelected = selectedCount === totalCount
+  const filtered = shownCount < totalCount
+  // With some words hidden by a search, «Bỏ chọn» is offered once every shown one is ticked.
+  const offerClear = allShownSelected && selectedCount > 0
   return (
     <div role="group" aria-label="Chọn từ để xóa" className="flex flex-wrap items-center gap-2">
       <p className="mr-auto text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]" aria-live="polite">
@@ -28,10 +35,10 @@ export function VocabSelectionBar({
       <Button
         type="button"
         variant="secondary"
-        disabled={deleting}
-        onClick={allSelected ? onClear : onSelectAll}
+        disabled={deleting || (shownCount === 0 && !offerClear)}
+        onClick={offerClear ? onClear : onSelectAll}
       >
-        {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+        {offerClear ? 'Bỏ chọn tất cả' : filtered ? `Chọn ${shownCount} từ đang hiện` : 'Chọn tất cả'}
       </Button>
       <Button type="button" variant="secondary" disabled={deleting} onClick={onCancel}>
         Hủy
