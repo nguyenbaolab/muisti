@@ -1025,6 +1025,7 @@ function ReviewSessionView({
       <div className="flex flex-col gap-6">
         <h1 className="sr-only">{title}</h1>
         {reviewMode === 'mix' ? mixNote : null}
+        {deckName ? <p className={`wrap-anywhere text-sm ${mutedTextClassName}`}>Deck: {deckName}</p> : null}
         {extraMode ? <div className={extraBadgeClassName}>{EXTRA_MODE_LABEL}</div> : null}
         {unreadNotice(questionNumber === 1 && !feedback && !saving)}
 
