@@ -8,6 +8,8 @@ import { VocabTable } from '../components/VocabTable'
 import { sharerNameFromEmail } from '../lib/deckLabels'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
+import type { DecksLocationState } from './DecksPage'
+import { m, useMessage } from '../i18n'
 
 type PreviewVocab = {
   id: string
@@ -31,7 +33,7 @@ export function DeckPreviewPage() {
   const [deck, setDeck] = useState<PreviewDeck | null>(null)
   const [ownerEmail, setOwnerEmail] = useState<string | null>(null)
   const [cloning, setCloning] = useState(false)
-  const [cloneError, setCloneError] = useState<string | null>(null)
+  const [cloneError, setCloneError] = useMessage()
 
   useEffect(() => {
     let cancelled = false
@@ -120,7 +122,7 @@ export function DeckPreviewPage() {
       .single()
 
     if (insertDeckError || !newDeck) {
-      setCloneError(insertDeckError?.message ?? 'Không clone được deck.')
+      setCloneError(() => insertDeckError?.message ?? m().preview.cloneFailed)
       setCloning(false)
       return
     }
@@ -135,12 +137,12 @@ export function DeckPreviewPage() {
 
     if (insertVocabError) {
       await supabase.from('decks').delete().eq('id', newDeck.id)
-      setCloneError(insertVocabError.message)
+      setCloneError(() => insertVocabError.message)
       setCloning(false)
       return
     }
 
-    navigate('/decks', { replace: true, state: { success: `Đã clone deck «${copyName}».` } })
+    navigate('/decks', { replace: true, state: { cloned: copyName } satisfies DecksLocationState })
   }
 
   if (status === 'loading') {
@@ -152,9 +154,9 @@ export function DeckPreviewPage() {
   if (status === 'notfound' || !deck) {
     return (
       <div>
-        <h1>Xem trước deck</h1>
+        <h1>{m().common.previewDeck}</h1>
         <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Không tìm thấy deck hoặc bạn không có quyền xem.
+          {m().preview.notFound}
         </p>
         <p className="mt-4">
           <Link to="/decks" className={backLinkBlockClassName}>
@@ -186,11 +188,11 @@ export function DeckPreviewPage() {
         actions={
           owned ? (
             <Link to={`/review/${deck.id}`} className={`${buttonPrimaryClassName} no-underline`}>
-              Bắt đầu ôn tập
+              {m().common.startReview}
             </Link>
           ) : (
             <Button variant="primary" loading={cloning} onClick={() => void handleClone()}>
-              {cloning ? 'Đang clone…' : 'Clone về deck của tôi'}
+              {cloning ? m().preview.cloning : m().preview.clone}
             </Button>
           )
         }
@@ -198,11 +200,11 @@ export function DeckPreviewPage() {
 
       {owned ? (
         <p className="mt-3 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Đây là deck của bạn.
+          {m().preview.owned}
         </p>
       ) : (
         <p className="mt-3 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Clone tạo một bản sao riêng tư cho bạn. Tiến độ học không được sao chép.
+          {m().preview.cloneNote}
         </p>
       )}
 
@@ -213,7 +215,7 @@ export function DeckPreviewPage() {
       ) : null}
 
       <div className="mt-8">
-        <VocabTable items={vocab} caption={`Danh sách từ vựng của deck ${deck.name}`} />
+        <VocabTable items={vocab} caption={m().common.vocabCaption(deck.name)} />
       </div>
     </div>
   )

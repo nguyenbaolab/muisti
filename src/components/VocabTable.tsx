@@ -1,6 +1,7 @@
 import type { StudyLogLabel } from '../types/database'
+import { m } from '../i18n'
 
-export type VocabStatus = 'Chưa học' | 'Đang học' | 'Đã thuộc'
+export type VocabStatus = 'notStarted' | 'learning' | 'mastered'
 
 export type VocabTableItem = {
   id: string
@@ -23,16 +24,18 @@ type VocabTableProps = {
 }
 
 function statusClassName(status: VocabStatus): string {
-  if (status === 'Đã thuộc') {
+  if (status === 'mastered') {
     return 'text-[var(--color-success)] dark:text-[var(--color-success-dark)]'
   }
-  if (status === 'Đang học') {
+  if (status === 'learning') {
     return 'text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]'
   }
   return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 }
 
-const labelText: Record<StudyLogLabel, string> = { new: 'Mới', review: 'Ôn lại' }
+function labelText(label: StudyLogLabel): string {
+  return label === 'new' ? m().table.labelNew : m().table.labelReview
+}
 
 function labelClassName(label: StudyLogLabel): string {
   if (label === 'new') {
@@ -48,7 +51,7 @@ export function VocabTable({
   showLabel = false,
   showLearner = false,
   caption,
-  emptyMessage = 'Deck này chưa có từ vựng.',
+  emptyMessage = m().table.emptyDeck,
 }: VocabTableProps) {
   if (items.length === 0) {
     return (
@@ -67,20 +70,20 @@ export function VocabTable({
             scope="col"
             className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
           >
-            Tiếng Phần Lan
+            {m().common.finnish}
           </th>
           <th
             scope="col"
             className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
           >
-            Nghĩa
+            {m().common.meaning}
           </th>
           {showDeck ? (
             <th
               scope="col"
               className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
             >
-              Deck
+              {m().table.deck}
             </th>
           ) : null}
           {showLearner ? (
@@ -88,7 +91,7 @@ export function VocabTable({
               scope="col"
               className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
             >
-              Người học
+              {m().table.learner}
             </th>
           ) : null}
           {showStatus ? (
@@ -96,7 +99,7 @@ export function VocabTable({
               scope="col"
               className="hidden py-2 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
             >
-              Trạng thái
+              {m().common.status}
             </th>
           ) : null}
           {showLabel ? (
@@ -104,7 +107,7 @@ export function VocabTable({
               scope="col"
               className="hidden py-2 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
             >
-              Nhãn
+              {m().table.label}
             </th>
           ) : null}
         </tr>
@@ -119,7 +122,7 @@ export function VocabTable({
               {item.finnish_word}
               {showStatus && item.status ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
-                  {item.status}
+                  {m().detail[item.status]}
                 </span>
               ) : null}
               {showDeck && item.deck_name ? (
@@ -134,7 +137,7 @@ export function VocabTable({
               ) : null}
               {showLabel && item.label ? (
                 <span className={`mt-0.5 block text-xs sm:hidden ${labelClassName(item.label)}`}>
-                  {labelText[item.label]}
+                  {labelText(item.label)}
                 </span>
               ) : null}
             </td>
@@ -155,14 +158,14 @@ export function VocabTable({
               <td
                 className={`hidden py-3 text-sm sm:table-cell ${statusClassName(item.status)}`}
               >
-                {item.status}
+                {m().detail[item.status]}
               </td>
             ) : showStatus ? (
               <td className="hidden py-3 sm:table-cell" />
             ) : null}
             {showLabel && item.label ? (
               <td className={`hidden py-3 text-sm sm:table-cell ${labelClassName(item.label)}`}>
-                {labelText[item.label]}
+                {labelText(item.label)}
               </td>
             ) : showLabel ? (
               <td className="hidden py-3 sm:table-cell" />

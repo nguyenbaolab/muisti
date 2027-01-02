@@ -18,6 +18,7 @@ import {
 import { PRACTICE_SESSION_LIMIT } from '../lib/sessionLimits'
 import { supabase } from '../lib/supabase'
 import type { ExerciseContent, FillBlankContent, McqContent, VocabItem } from '../types/database'
+import { m, useMessage } from '../i18n'
 
 type PageState = 'setup' | 'loading' | 'practicing' | 'empty' | 'done' | 'error'
 
@@ -35,9 +36,6 @@ type LoadedExercise = {
 
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
-
-const EMPTY_COPY =
-  'Chưa có từ nào đủ điều kiện luyện tập Level 2, hãy tiếp tục ôn tập Level 1 trước.'
 
 function normalizeAnswer(value: string): string {
   return value.trim().toLowerCase()
@@ -62,7 +60,7 @@ function expectedAnswer(exercise: LoadedExercise): string {
 async function loadPracticeWords(
   userId: string,
   deckId: string,
-): Promise<{ words: PracticeCard[]; fatalError: string | null }> {
+): Promise<{ words: PracticeCard[]; fatalError: (() => string) | null }> {
   const { data, error } = await supabase
     .from('user_vocab_progress')
     .select('vocab_item_id, interval_days, vocab_items!inner(*)')
@@ -72,7 +70,7 @@ async function loadPracticeWords(
 
   if (error) {
     console.error(error)
-    return { words: [], fatalError: 'Không tải được danh sách từ luyện tập. Thử lại sau.' }
+    return { words: [], fatalError: () => m().practice.loadFailed }
   }
 
   const candidates: { vocabItemId: string; finnishWord: string; translation: string }[] = []
@@ -130,7 +128,7 @@ export function PracticePage() {
   const deckId = deckIdParam?.trim() || null
 
   const [pageState, setPageState] = useState<PageState>('setup')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [deckName, setDeckName] = useState<string | null>(null)
   const [ownerChecked, setOwnerChecked] = useState(false)
 
@@ -138,7 +136,7 @@ export function PracticePage() {
   const [completedCards, setCompletedCards] = useState<PracticeCard[]>([])
   const [exercise, setExercise] = useState<LoadedExercise | null>(null)
   const [loadingExercise, setLoadingExercise] = useState(false)
-  const [exerciseError, setExerciseError] = useState<string | null>(null)
+  const [exerciseError, setExerciseError] = useMessage()
 
   const [typedAnswer, setTypedAnswer] = useState('')
   const [selectedOption, setSelectedOption] = useState<string | null>(null)
@@ -154,7 +152,7 @@ export function PracticePage() {
 
   useEffect(() => {
     if (!deckId) {
-      setError('Không tìm thấy deck.')
+      setError(() => m().common.deckNotFound)
       setPageState('error')
       return
     }
@@ -181,15 +179,13 @@ export function PracticePage() {
       if (cancelled) return
 
       if (deckOwnerError || !deckOwnerData) {
-        setError('Không tìm thấy deck.')
+        setError(() => m().common.deckNotFound)
         setPageState('error')
         return
       }
 
       if (deckOwnerData.owner_id !== user.id) {
-        setError(
-          'Đây là deck của người khác. Vào trang xem trước để Clone về deck của bạn trước khi học.',
-        )
+        setError(() => m().common.otherOwnerDeck)
         setPageState('error')
         return
       }
@@ -202,7 +198,7 @@ export function PracticePage() {
     return () => {
       cancelled = true
     }
-  }, [deckId])
+  }, [deckId, setError])
 
   function rememberShown(vocabItemId: string, exerciseId: string) {
     const prev = shownIdsRef.current.get(vocabItemId) ?? []
@@ -228,7 +224,7 @@ export function PracticePage() {
     setLoadingExercise(false)
 
     if (!result.ok) {
-      setExerciseError(messageForGenerateError(result))
+      setExerciseError(() => messageForGenerateError(result))
       return { ok: false, err: result }
     }
 
@@ -259,7 +255,7 @@ export function PracticePage() {
       data: { user },
     } = await supabase.auth.getUser()
     if (!user) {
-      setError('Không có phiên đăng nhập.')
+      setError(() => m().common.noSession)
       setPageState('error')
       return
     }
@@ -271,14 +267,12 @@ export function PracticePage() {
       .single()
 
     if (deckOwnerError || !deckOwnerData) {
-      setError('Không tìm thấy deck.')
+      setError(() => m().common.deckNotFound)
       setPageState('error')
       return
     }
     if (deckOwnerData.owner_id !== user.id) {
-      setError(
-        'Đây là deck của người khác. Vào trang xem trước để Clone về deck của bạn trước khi học.',
-      )
+      setError(() => m().common.otherOwnerDeck)
       setPageState('error')
       return
     }
@@ -447,18 +441,17 @@ export function PracticePage() {
   if (pageState === 'setup') {
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Luyện tập Level 2</h1>
+        <h1>{m().practice.title}</h1>
         <div className={`mt-2 wrap-anywhere ${mutedTextClassName}`}>
-          {deckName ? `Deck: ${deckName}` : 'Đang kiểm tra deck…'}
+          {deckName ? m().review.deckName(deckName) : m().review.checkingDeck}
         </div>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Tối đa {PRACTICE_SESSION_LIMIT} từ mỗi phiên, không đổi lịch ôn.
+          {m().practice.limit(PRACTICE_SESSION_LIMIT)}
         </p>
         <details className="mt-3 text-sm">
-          <summary className={`cursor-pointer ${mutedTextClassName}`}>Từ nào được luyện?</summary>
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>{m().practice.which}</summary>
           <p className={`mt-2 ${mutedTextClassName}`}>
-            Luyện điền chỗ trống và trắc nghiệm cho các từ đã ôn đủ lâu (lần ôn tiếp theo cách từ 3
-            ngày trở lên). Lịch ôn không thay đổi.
+            {m().practice.whichBody}
           </p>
         </details>
         <div className="mt-8">
@@ -468,7 +461,7 @@ export function PracticePage() {
             disabled={!ownerChecked || !deckId}
             onClick={() => void startPractice()}
           >
-            Bắt đầu luyện tập
+            {m().common.startPractice}
           </Button>
           {error ? (
             <div
@@ -487,7 +480,7 @@ export function PracticePage() {
     return (
       <div className="mx-auto w-full max-w-xl">
         <div className={mutedTextClassName} role="status">
-          Đang chuẩn bị phiên luyện tập…
+          {m().practice.preparing}
         </div>
       </div>
     )
@@ -505,7 +498,7 @@ export function PracticePage() {
         <div className="mt-6 flex flex-wrap gap-4">
           {deckId ? (
             <Link to={`/decks/${deckId}/preview`} className={backLinkClassName}>
-              Xem trước deck
+              {m().common.previewDeck}
             </Link>
           ) : null}
           <Link to="/decks" className={backLinkClassName}>
@@ -520,17 +513,17 @@ export function PracticePage() {
     return (
       <div className="mx-auto w-full max-w-xl">
         <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-          {EMPTY_COPY}
+          {m().practice.empty}
         </div>
         <div className="mt-6 flex flex-wrap gap-4">
           {deckId ? (
             <Link to={`/decks/${deckId}`} className={backLinkClassName}>
-              Xem deck
+              {m().common.viewDeck}
             </Link>
           ) : null}
           {deckId ? (
             <Link to={`/review/${deckId}`} className={backLinkClassName}>
-              Ôn tập Level 1
+              {m().practice.level1}
             </Link>
           ) : null}
         </div>
@@ -541,17 +534,17 @@ export function PracticePage() {
   if (pageState === 'done') {
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Hoàn thành!</h1>
+        <h1>{m().session.finished}</h1>
         <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-          Đúng {correctAnswers} / {totalAnswers} câu trong phiên này.
+          {m().practice.score(correctAnswers, totalAnswers)}
         </div>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Tổng số câu gồm cả lần làm lại khi sai. Lịch ôn Level 1 không đổi.
+          {m().practice.scoreNote}
         </p>
         {hardWords.length > 0 ? (
           <div className="mt-8 border-t border-[var(--color-border)] pt-6 dark:border-[var(--color-border-dark)]">
             <h2 className="text-lg font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-              Chú ý những từ này vì bạn sai từ 2 lần trở lên
+              {m().practice.hardWords}
             </h2>
             <ul className="mt-4 space-y-4">
               {hardWords.map((w) => (
@@ -559,7 +552,7 @@ export function PracticePage() {
                   <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                     {w.finnishWord} — {w.translation}
                   </div>
-                  <div className={`mt-1 text-sm ${mutedTextClassName}`}>Sai {w.totalWrong} lần</div>
+                  <div className={`mt-1 text-sm ${mutedTextClassName}`}>{m().practice.wrongTimes(w.totalWrong)}</div>
                 </li>
               ))}
             </ul>
@@ -567,15 +560,15 @@ export function PracticePage() {
         ) : null}
         <div className="mt-10 flex flex-wrap gap-3">
           <Button type="button" variant="primary" onClick={() => void startPractice()}>
-            Luyện lại
+            {m().practice.again}
           </Button>
           {deckId ? (
             <Link to={`/decks/${deckId}`} className={buttonSecondaryClassName}>
-              Về deck
+              {m().practice.backDeck}
             </Link>
           ) : null}
           <Link to="/" className={buttonSecondaryClassName}>
-            Về trang chủ
+            {m().common.backHome}
           </Link>
         </div>
       </div>
@@ -584,25 +577,25 @@ export function PracticePage() {
 
   // practicing
   const progressLabel =
-    sessionWordCount > 0 ? `${wordsDone} / ${sessionWordCount} từ` : null
+    sessionWordCount > 0 ? m().session.progress(wordsDone, sessionWordCount) : null
 
   return (
     <div className="mx-auto w-full max-w-xl">
       <div className="flex flex-col gap-6">
-        <h1 className="sr-only">Luyện tập Level 2</h1>
+        <h1 className="sr-only">{m().practice.title}</h1>
 
         {progressLabel ? (
           <div>
             <div className={`text-xs ${mutedTextClassName}`}>{progressLabel}</div>
             {currentWord && currentWord.totalWrong > 0 ? (
-              <div className={`mt-1 text-xs ${mutedTextClassName}`}>Làm lại</div>
+              <div className={`mt-1 text-xs ${mutedTextClassName}`}>{m().practice.redo}</div>
             ) : null}
             <div
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={sessionWordCount}
               aria-valuenow={wordsDone}
-              aria-label="Tiến độ phiên luyện tập"
+              aria-label={m().practice.progressLabel}
               className="mt-2 h-0.5 w-full overflow-hidden rounded-base bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]"
             >
               <div
@@ -617,7 +610,7 @@ export function PracticePage() {
 
         {currentWord ? (
           <div>
-            <div className={`text-xs ${mutedTextClassName}`}>Từ</div>
+            <div className={`text-xs ${mutedTextClassName}`}>{m().practice.word}</div>
             <div className="mt-1 break-words text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
               {currentWord.finnishWord}
               <span className={`ml-2 ${mutedTextClassName}`}>({currentWord.translation})</span>
@@ -627,7 +620,7 @@ export function PracticePage() {
 
         {loadingExercise ? (
           <div className={mutedTextClassName} role="status">
-            Đang tải bài tập…
+            {m().practice.loadingExercise}
           </div>
         ) : null}
 
@@ -641,10 +634,10 @@ export function PracticePage() {
             </div>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button type="button" variant="primary" onClick={() => void retryLoadExercise()}>
-                Thử lại
+                {m().common.retry}
               </Button>
               <Button type="button" variant="secondary" onClick={() => void skipCurrentWord()}>
-                Bỏ qua từ này
+                {m().practice.skipWord}
               </Button>
             </div>
           </div>
@@ -654,7 +647,7 @@ export function PracticePage() {
           <form className="flex flex-col gap-6" onSubmit={handleSubmit}>
             <div>
               <div className={`text-xs ${mutedTextClassName}`}>
-                {exercise.exerciseType === 'fill_blank' ? 'Điền chỗ trống' : 'Trắc nghiệm'}
+                {exercise.exerciseType === 'fill_blank' ? m().practice.fillBlank : m().practice.multipleChoice}
               </div>
               <div className="mt-1 break-words text-xl font-medium leading-snug text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
                 {exercise.content.prompt}
@@ -664,7 +657,7 @@ export function PracticePage() {
             {exercise.exerciseType === 'fill_blank' ? (
               <Input
                 ref={typedInputRef}
-                label="Đáp án"
+                label={m().practice.answerField}
                 type="text"
                 value={typedAnswer}
                 onChange={(e) => setTypedAnswer(e.target.value)}
@@ -677,7 +670,7 @@ export function PracticePage() {
               />
             ) : (
               <fieldset className="w-full border-0 p-0">
-                <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Chọn đáp án</legend>
+                <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>{m().practice.chooseAnswer}</legend>
                 <div>
                 {(exercise.content as McqContent).options.map((option, index) => {
                   const mark = !feedback
@@ -711,11 +704,11 @@ export function PracticePage() {
                       </span>
                       {mark === 'right' ? (
                         <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
-                          ✓ Đáp án đúng
+                          {m().session.correctOption}
                         </span>
                       ) : mark === 'wrong' ? (
                         <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-                          ✗ Bạn chọn
+                          {m().session.yourOption}
                         </span>
                       ) : null}
                     </button>
@@ -734,7 +727,7 @@ export function PracticePage() {
                     disabled={typedAnswer.trim() === ''}
                     className="w-full sm:w-auto"
                   >
-                    Trả lời
+                    {m().session.answer}
                   </Button>
                 </div>
               ) : null
@@ -751,11 +744,11 @@ export function PracticePage() {
                       : 'text-lg font-medium text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]'
                   }
                 >
-                  {feedback.correct ? 'Đúng!' : 'Sai.'}
+                  {feedback.correct ? m().session.correct : m().session.incorrect}
                 </div>
                 {!feedback.correct ? (
                   <div className="mt-2 text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                    <span className={mutedTextClassName}>Đáp án: </span>
+                    <span className={mutedTextClassName}>{m().session.answerIs}</span>
                     <strong>{feedback.expected}</strong>
                   </div>
                 ) : null}
@@ -766,7 +759,7 @@ export function PracticePage() {
                     onClick={() => void handleNextAfterFeedback()}
                     className="w-full sm:w-auto"
                   >
-                    Tiếp theo
+                    {m().session.next}
                   </Button>
                 </div>
               </div>
@@ -774,10 +767,10 @@ export function PracticePage() {
 
             <div className={`hidden text-xs sm:block ${mutedTextClassName}`} aria-hidden="true">
               {feedback
-                ? 'Enter để tiếp tục'
+                ? m().session.enterContinue
                 : exercise.exerciseType === 'fill_blank'
-                  ? 'Enter để trả lời'
-                  : 'Nhấn A–D để chọn đáp án'}
+                  ? m().session.enterAnswer
+                  : m().session.pickLetter}
             </div>
           </form>
         ) : null}

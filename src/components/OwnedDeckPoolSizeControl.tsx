@@ -9,6 +9,7 @@ import { createLatestWinsSave } from '../lib/latestWinsSave'
 import { shouldSavePoolSizeOnChange } from '../lib/poolSizeEdit'
 import { supabase } from '../lib/supabase'
 import { updateDeckActivePoolSize } from '../lib/updateDeckActivePoolSize'
+import { m, useMessage } from '../i18n'
 
 type OwnedDeckPoolSizeControlProps = {
   deckId: string
@@ -26,7 +27,7 @@ export function OwnedDeckPoolSizeControl({
   onSaved,
 }: OwnedDeckPoolSizeControlProps) {
   const [draft, setDraft] = useState(String(value))
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const onSavedRef = useRef(onSaved)
   const saverRef = useRef<ReturnType<typeof createLatestWinsSave<number>> | null>(null)
   const initialValueRef = useRef(value)
@@ -61,7 +62,7 @@ export function OwnedDeckPoolSizeControl({
     if (result.error) {
       const reverted = result.applied ?? value
       setDraft(String(reverted))
-      setError(result.error)
+      setError(() => result.error!)
       return
     }
     if (result.applied !== undefined) {
@@ -76,7 +77,7 @@ export function OwnedDeckPoolSizeControl({
   function revertInvalidDraft() {
     const reverted = getSaver().getLastSaved() ?? value
     setDraft(String(reverted))
-    setError(activePoolSizeRangeMessage())
+    setError(activePoolSizeRangeMessage)
   }
 
   function commitDraft(nextDraft: string) {
@@ -111,7 +112,7 @@ export function OwnedDeckPoolSizeControl({
         htmlFor={inputId}
         className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
       >
-        <span>Số từ học cùng lúc</span>
+        <span>{m().deck.poolSize}</span>
         <input
           id={inputId}
           type="number"
@@ -120,7 +121,7 @@ export function OwnedDeckPoolSizeControl({
           step={1}
           inputMode="numeric"
           value={draft}
-          aria-label={`Số từ học cùng lúc cho deck ${deckName}`}
+          aria-label={m().deck.poolSizeFor(deckName)}
           aria-invalid={error ? true : undefined}
           onChange={(event) => handleChange(event.target.value)}
           onBlur={handleBlur}

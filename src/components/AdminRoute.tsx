@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { m } from '../i18n'
 
 type GateStatus = 'loading' | 'allowed' | 'denied'
 
@@ -49,7 +50,7 @@ export function AdminRoute() {
   if (status === 'loading') {
     return (
       <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Đang tải...
+        {m().common.loading}
       </p>
     )
   }

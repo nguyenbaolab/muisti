@@ -34,6 +34,7 @@ import { logPracticeLocationState } from '../lib/filePracticePreset'
 import { isIsoDate } from '../lib/helsinkiDate'
 import { supabase } from '../lib/supabase'
 import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
+import { formatDate, formatNumber, m, useMessage } from '../i18n'
 
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
@@ -50,11 +51,7 @@ function filterChipStateClassName(selected: boolean): string {
 /** Days offered as buttons right away; older ones are behind a disclosure. */
 const RECENT_DATE_COUNT = 7
 
-const wordTypeOptions = [
-  { value: 'new', label: 'Từ mới' },
-  { value: null, label: 'Tất cả' },
-  { value: 'review', label: 'Ôn lại' },
-] as const
+const wordTypes = ['new', null, 'review'] as const
 
 export function StudyLogPage() {
   const navigate = useNavigate()
@@ -69,10 +66,10 @@ export function StudyLogPage() {
   const [entries, setEntries] = useState<StudyLogEntry[]>([])
   const [tableFilters, setTableFilters] = useState<StudyLogTableFilters>(defaultStudyLogTableFilters)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [reloadKey, setReloadKey] = useState(0)
   const [practiceLoading, setPracticeLoading] = useState<'day' | 'new' | null>(null)
-  const [practiceError, setPracticeError] = useState<string | null>(null)
+  const [practiceError, setPracticeError] = useMessage()
   // The caller's new words of one Helsinki day; count is null when they could not be read.
   const [newWords, setNewWords] = useState<{ date: string; count: number | null } | null>(null)
   const selectedDateRef = useRef(selectedDate)
@@ -87,7 +84,7 @@ export function StudyLogPage() {
       } = await supabase.auth.getUser()
       if (cancelled) return
       if (!user) {
-        setError('Không có phiên đăng nhập.')
+        setError(() => m().common.noSession)
         setLoading(false)
         return
       }
@@ -98,7 +95,7 @@ export function StudyLogPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setError])
 
   useEffect(() => {
     if (!currentUserId) return
@@ -131,7 +128,7 @@ export function StudyLogPage() {
         setDays([])
         setOwnDays([])
         setEntries(entriesAfterFilterOrDateChange())
-        setError('Không tải được nhật ký học.')
+        setError(() => m().log.loadFailed)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -141,7 +138,7 @@ export function StudyLogPage() {
     return () => {
       cancelled = true
     }
-  }, [currentUserId, filter, selectedDate, reloadKey])
+  }, [currentUserId, filter, selectedDate, reloadKey, setError, setPracticeError])
 
   // Separate from the log load: the button is about the caller's today, whatever is on screen.
   // The filter and date are only there to refresh the count whenever the page reloads.
@@ -166,6 +163,7 @@ export function StudyLogPage() {
     }
   }, [currentUserId, today, filter, selectedDate])
 
+  const t = m().log
   const dateOptions = studyLogDateOptions(days, today)
   const visibleDates = dateOptions.includes(selectedDate)
     ? dateOptions
@@ -200,9 +198,9 @@ export function StudyLogPage() {
   const newWordsBlockedReason = !newWordsReady
     ? null
     : newWordCount === null
-      ? 'Không đếm được từ mới hôm nay. Tải lại trang để thử lại.'
+      ? t.cannotCount
       : newWordCount === 0
-        ? 'Hôm nay bạn chưa học từ mới nào.'
+        ? t.noNewToday
         : null
 
   async function startLogPractice() {
@@ -229,10 +227,8 @@ export function StudyLogPage() {
         return
       }
       if (lines.length === 0) {
-        setPracticeError(
-          requestDate === liveToday
-            ? 'Hôm nay chưa có từ nào để luyện.'
-            : 'Ngày này chưa có từ nào để luyện.',
+        setPracticeError(() =>
+          requestDate === liveToday ? m().log.nothingToday : m().log.nothingThatDay,
         )
         return
       }
@@ -249,10 +245,8 @@ export function StudyLogPage() {
         return
       }
       console.error('study log page: log practice failed', err)
-      setPracticeError(
-        requestDate === liveToday
-          ? 'Không mở được luyện từ hôm nay.'
-          : 'Không mở được luyện từ ngày này.',
+      setPracticeError(() =>
+        requestDate === liveToday ? m().log.openTodayFailed : m().log.openDayFailed,
       )
     } finally {
       if (requestId === practiceRequestRef.current) setPracticeLoading(null)
@@ -269,7 +263,7 @@ export function StudyLogPage() {
       if (requestId !== practiceRequestRef.current) return
       setNewWords({ date: liveToday, count: lines.length })
       if (lines.length === 0) {
-        setPracticeError('Hôm nay chưa có từ mới để luyện.')
+        setPracticeError(() => m().log.noNewToPractise)
         return
       }
       navigate('/practice-file', {
@@ -278,7 +272,7 @@ export function StudyLogPage() {
     } catch (err) {
       if (requestId !== practiceRequestRef.current) return
       console.error('study log page: new words practice failed', err)
-      setPracticeError('Không mở được luyện từ mới hôm nay.')
+      setPracticeError(() => m().log.openNewFailed)
     } finally {
       if (requestId === practiceRequestRef.current) setPracticeLoading(null)
     }
@@ -320,19 +314,20 @@ export function StudyLogPage() {
         onClick={() => changeDate(date)}
         className={filterChipStateClassName(selected)}
       >
-        {date === today ? `Hôm nay · ${day.word_count} từ` : `${date} · ${day.word_count} từ`}
+        {date === today
+          ? t.todayChip(day.word_count)
+          : t.dayChip(formatDate(date), day.word_count)}
       </button>
     )
   }
 
   return (
     <div>
-      <h1 className="mb-0">Nhật ký học</h1>
+      <h1 className="mb-0">{t.title}</h1>
       <details className={`mt-1 text-sm ${mutedTextClassName}`}>
-        <summary>Nhật ký gồm những gì?</summary>
+        <summary>{t.what}</summary>
         <p className="mt-1">
-          Từ đã học hoặc ôn trên deck, theo ngày giờ Phần Lan. Không gồm luyện file tự do. «Từ
-          mới» là từ bạn học lần đầu trong ngày đó.
+          {t.whatBody}
         </p>
       </details>
 
@@ -376,12 +371,12 @@ export function StudyLogPage() {
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         <Select
-          label="Người học"
+          label={t.learner}
           value={filter}
           onChange={(event) => changeLearner(event.target.value)}
         >
-          <option value="me">Của tôi</option>
-          <option value="all">Tất cả mọi người</option>
+          <option value="me">{t.mine}</option>
+          <option value="all">{t.everyone}</option>
           {otherUsers.map((user) => (
             <option key={user.user_id} value={user.user_id}>
               {studyLogUserLabel(user, currentUserId ?? '')}
@@ -389,7 +384,7 @@ export function StudyLogPage() {
           ))}
         </Select>
         <Input
-          label="Ngày"
+          label={t.date}
           type="date"
           max={today}
           value={selectedDate}
@@ -403,7 +398,7 @@ export function StudyLogPage() {
       <div className="mt-4 flex flex-wrap gap-2">{recentDates.map(dateButton)}</div>
       {olderDates.length > 0 ? (
         <details className="mt-2">
-          <summary className={`text-sm ${mutedTextClassName}`}>Ngày cũ hơn ({olderDates.length})</summary>
+          <summary className={`text-sm ${mutedTextClassName}`}>{t.older(olderDates.length)}</summary>
           <div className="mt-2 flex max-h-64 flex-wrap gap-2 overflow-y-auto p-1">
             {olderDates.map(dateButton)}
           </div>
@@ -421,7 +416,7 @@ export function StudyLogPage() {
           <ErrorState message={error}>
             {currentUserId ? (
               <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
-                Thử lại
+                {m().common.retry}
               </Button>
             ) : null}
           </ErrorState>
@@ -430,20 +425,20 @@ export function StudyLogPage() {
 
       {!loading && !error ? (
         <div className="mt-8">
-          <div role="group" aria-label="Loại từ" className="flex flex-wrap gap-2">
-            {wordTypeOptions.map((option) => {
-              const selected = tableFilters.label === option.value
+          <div role="group" aria-label={t.wordType} className="flex flex-wrap gap-2">
+            {wordTypes.map((value) => {
+              const selected = tableFilters.label === value
               return (
                 <Button
-                  key={option.label}
+                  key={value ?? 'all'}
                   type="button"
                   variant={selected ? 'primary' : 'secondary'}
                   aria-pressed={selected}
-                  onClick={() => setLabelFilter(option.value)}
+                  onClick={() => setLabelFilter(value)}
                   // The filled style has no border of its own; keep both states the same size.
                   className={selected ? 'border border-transparent' : ''}
                 >
-                  {option.label} ({wordTypeCounts[option.value ?? 'all']})
+                  {t[value ?? 'all']} ({formatNumber(wordTypeCounts[value ?? 'all'])})
                 </Button>
               )
             })}
@@ -452,18 +447,18 @@ export function StudyLogPage() {
           {showTableFilters ? (
             <div className="mt-6 grid gap-4">
               <Input
-                label="Tìm từ hoặc nghĩa"
+                label={m().common.searchLabel}
                 type="search"
                 value={tableFilters.query}
                 onChange={(event) =>
                   setTableFilters((previous) => ({ ...previous, query: event.target.value }))
                 }
-                placeholder="ví dụ: paiva, nha"
+                placeholder={t.searchExample}
                 autoComplete="off"
               />
 
               <fieldset>
-                <legend className={`mb-2 text-xs ${mutedTextClassName}`}>Deck</legend>
+                <legend className={`mb-2 text-xs ${mutedTextClassName}`}>{t.deck}</legend>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
@@ -471,7 +466,7 @@ export function StudyLogPage() {
                     onClick={() => setTableFilters((previous) => ({ ...previous, deckKey: null }))}
                     className={filterChipStateClassName(tableFilters.deckKey === null)}
                   >
-                    Tất cả
+                    {t.all}
                   </button>
                   {deckOptions.map((deck) => {
                     const selected = tableFilters.deckKey === deck.key
@@ -499,14 +494,14 @@ export function StudyLogPage() {
                   disabled={!filtersActive}
                   onClick={resetTableFilters}
                 >
-                  Bỏ lọc
+                  {t.clear}
                 </Button>
               </div>
             </div>
           ) : null}
 
           <p className="sr-only" aria-live="polite">
-            {filteredEntries.length} từ
+            {t.count(filteredEntries.length)}
           </p>
           <div className="mt-4">
             <VocabTable
@@ -518,7 +513,7 @@ export function StudyLogPage() {
               showDeck
               showLabel
               showLearner={filter === 'all'}
-              caption={`Nhật ký học ngày ${selectedDate}`}
+              caption={t.caption(formatDate(selectedDate))}
               emptyMessage={studyLogTableEmptyMessage({
                 unfilteredCount: entries.length,
                 matchingCount: matchingEntries.length,
@@ -535,7 +530,7 @@ export function StudyLogPage() {
                 className="mt-3"
                 onClick={() => setLabelFilter(null)}
               >
-                Xem tất cả ({matchingEntries.length})
+                {t.showAll(matchingEntries.length)}
               </Button>
             ) : null}
           </div>

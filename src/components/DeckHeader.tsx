@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { languageLabel, visibilityLabel } from '../lib/deckLabels'
 import type { Deck } from '../types/database'
+import { m } from '../i18n'
 
 type DeckHeaderProps = {
   name: string
@@ -21,10 +22,10 @@ export function DeckHeader({
   sharedBy,
   actions,
 }: DeckHeaderProps) {
-  const metaParts = [`Nghĩa: ${languageLabel(meaningLanguage)}`]
+  const metaParts = [m().deck.meaningIn(languageLabel(meaningLanguage))]
   if (visibility) metaParts.push(visibilityLabel(visibility))
-  metaParts.push(`${wordCount} từ`)
-  if (sharedBy) metaParts.push(`Chia sẻ bởi ${sharedBy}`)
+  metaParts.push(m().common.words(wordCount))
+  if (sharedBy) metaParts.push(m().deck.sharedBy(sharedBy))
 
   return (
     <div>

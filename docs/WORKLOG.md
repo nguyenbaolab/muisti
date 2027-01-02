@@ -4,6 +4,18 @@ Nhật ký thay đổi có ý nghĩa. Entry mới ở **đầu file** (sau tiêu
 
 ---
 
+## English interface with a VI/EN switch
+**Date:** 2027-01-02
+**Status:** Done in code, not deployed
+
+- All interface text, aria-labels and messages are in `src/i18n/` (`vi.ts`, `en.ts`); no library. User data (words, meanings, deck names) is not translated.
+- The VI/EN button sits next to the theme button (and top right on the sign-in page). The choice is saved in `localStorage` (`muisti-lang`); the first visit follows the browser language.
+- Dates and numbers follow the chosen language, so the study log now shows 18/12/2026 (Vietnamese) or 18 Dec 2026 (English) instead of 2026-12-18.
+- Exercise errors are worded from their error code; the Worker `detail` text (Vietnamese) is no longer shown.
+- Status values of a word are now `notStarted` / `learning` / `mastered`, translated when shown.
+
+---
+
 ## Six small fixes
 **Date:** 2026-12-31
 **Status:** Done in code, not deployed

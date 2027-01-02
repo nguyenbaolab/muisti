@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, describe, it, mock } from 'node:test'
 import {
-  DAILY_NEW_WORDS_SAVE_ERROR,
   dailyNewWordsMessage,
   loadDailyNewWords,
   newWordBlockMessage,
   saveDailyNewWords,
 } from './dailyNewWords.ts'
+import { vi } from '../i18n/vi'
 
 type Client = Parameters<typeof saveDailyNewWords>[0]
 
@@ -91,7 +91,7 @@ describe('saveDailyNewWords', () => {
   it('says so when the database refuses', async () => {
     console.error = () => {}
     const { client } = fakeTable({ data: null, error: { message: 'denied' } })
-    assert.deepEqual(await saveDailyNewWords(client, args), { error: DAILY_NEW_WORDS_SAVE_ERROR })
+    assert.deepEqual(await saveDailyNewWords(client, args), { error: vi.newWords.saveFailed })
   })
 })
 

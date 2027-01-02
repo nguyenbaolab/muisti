@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { ENROLL_ERROR_COPY, enrollNewWords, newWordOrder } from './enrollNewWords.ts'
+import { enrollNewWords, newWordOrder } from './enrollNewWords.ts'
 import type { NewWordProgressRow } from './newWords.ts'
+import { vi } from '../i18n/vi'
 
 type Client = Parameters<typeof enrollNewWords>[0]
 
@@ -127,7 +128,7 @@ describe('enrollNewWords', () => {
       })
       const denied = fakeClient({ insertError: { code: '42501', message: 'denied' } })
       assert.deepEqual(await enrollNewWords(denied.client, args), {
-        fatalError: ENROLL_ERROR_COPY,
+        fatalError: vi.newWords.enrollFailed,
         enrolledCount: 0,
       })
     } finally {

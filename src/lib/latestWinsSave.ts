@@ -7,7 +7,8 @@ export type SaveResult = { error: string | null }
 export function createLatestWinsSave<T>(save: (value: T) => Promise<SaveResult>) {
   let lastSaved: T | undefined
   let latestRequested: T | undefined
-  let lastError: string | null = null
+  // The failed result itself, not its text: the message may be built when it is read.
+  let failed: SaveResult | null = null
   let chain: Promise<void> = Promise.resolve()
 
   async function drain(): Promise<void> {
@@ -15,13 +16,13 @@ export function createLatestWinsSave<T>(save: (value: T) => Promise<SaveResult>)
       const toSave = latestRequested
       const result = await save(toSave)
       if (result.error) {
-        lastError = result.error
+        failed = result
         if (latestRequested === toSave) {
           return
         }
         continue
       }
-      lastError = null
+      failed = null
       lastSaved = toSave
     }
   }
@@ -32,14 +33,20 @@ export function createLatestWinsSave<T>(save: (value: T) => Promise<SaveResult>)
     },
     setLastSaved(value: T) {
       lastSaved = value
-      lastError = null
+      failed = null
     },
     request(value: T): Promise<SaveResult & { applied: T | undefined }> {
       latestRequested = value
       const run = chain.then(async () => {
         await drain()
         if (latestRequested !== undefined && latestRequested !== lastSaved) {
-          return { error: lastError ?? 'save_failed', applied: lastSaved }
+          const failure = failed
+          return {
+            get error() {
+              return failure?.error ?? 'save_failed'
+            },
+            applied: lastSaved,
+          }
         }
         return { error: null, applied: lastSaved }
       })

@@ -1,9 +1,3 @@
-/** "2026-12-14" -> "14/12". */
-export function shortDay(date: string): string {
-  const [, month, day] = date.split('-')
-  return `${day}/${month}`
-}
-
 /** A round axis maximum whose half is also a round number. */
 export function axisMax(largest: number): number {
   const half = Math.max(1, largest / 2)

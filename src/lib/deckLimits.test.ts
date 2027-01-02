@@ -4,11 +4,11 @@ import {
   ACTIVE_POOL_SIZE_DEFAULT,
   ACTIVE_POOL_SIZE_MAX,
   ACTIVE_POOL_SIZE_MIN,
-  DECK_START_REVIEW_POOL_HINT,
   activePoolSizeRangeMessage,
   isValidActivePoolSize,
   parseActivePoolSizeDraft,
 } from './deckLimits.ts'
+import { deckStartReviewPoolHint } from './deckLimits'
 
 describe('active pool size limits', () => {
   it('matches the create-deck range 10 to 30 with default 20', () => {
@@ -48,7 +48,7 @@ describe('active pool size limits', () => {
 
   it('keeps the start-review pool hint exact', () => {
     assert.equal(
-      DECK_START_REVIEW_POOL_HINT,
+      deckStartReviewPoolHint(),
       'Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa 20 từ mỗi phiên) và thêm từ mới khi còn chỗ. Sau đợt đầu, mỗi ngày thêm tối đa bằng «Số từ mới mỗi ngày» của deck (mặc định 7).',
     )
   })

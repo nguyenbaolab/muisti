@@ -12,6 +12,8 @@ import { NEW_WORDS_PER_DAY_DEFAULT } from '../lib/newWords'
 import { VOCAB_FILE_ACCEPT } from '../lib/vocabFile'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
+import type { DecksLocationState } from './DecksPage'
+import { m, useMessage } from '../i18n'
 
 function saveBlockedReason(args: {
   name: string
@@ -23,11 +25,12 @@ function saveBlockedReason(args: {
   saving: boolean
 }): string | null {
   if (args.saving) return null
-  if (args.name.trim() === '') return 'Nhập tên deck.'
-  if (!args.poolSizeValid) return 'Số từ học cùng lúc phải từ 10 đến 30.'
-  if (!args.parsed || !args.fileName) return 'Chọn file từ vựng để tiếp tục.'
-  if (args.errors.length > 0) return 'Sửa các lỗi trong file rồi chọn lại file.'
-  if (args.validLines.length === 0) return 'File không có dòng hợp lệ nào.'
+  const t = m().createDeck
+  if (args.name.trim() === '') return t.needName
+  if (!args.poolSizeValid) return t.needPool
+  if (!args.parsed || !args.fileName) return t.needFile
+  if (args.errors.length > 0) return t.fixErrors
+  if (args.validLines.length === 0) return t.noValidLines
   return null
 }
 
@@ -44,7 +47,7 @@ export function CreateDeckPage() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [parsed, setParsed] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useMessage()
 
   const poolSizeValid =
     Number.isInteger(activePoolSize) && activePoolSize >= 10 && activePoolSize <= 30
@@ -83,7 +86,7 @@ export function CreateDeckPage() {
       setParsed(true)
     }
     reader.onerror = () => {
-      setSaveError('Không đọc được file.')
+      setSaveError(() => m().file.readFailed)
       setParsed(false)
     }
     reader.readAsText(file)
@@ -100,7 +103,7 @@ export function CreateDeckPage() {
       data: { user },
     } = await supabase.auth.getUser()
     if (!user) {
-      setSaveError('Không có phiên đăng nhập.')
+      setSaveError(() => m().common.noSession)
       setSaving(false)
       return
     }
@@ -123,7 +126,7 @@ export function CreateDeckPage() {
 
     if (insertDeckError || !deck) {
       console.error(insertDeckError)
-      setSaveError('Không tạo được deck. Thử lại sau.')
+      setSaveError(() => m().createDeck.failed)
       setSaving(false)
       return
     }
@@ -139,14 +142,14 @@ export function CreateDeckPage() {
     if (insertVocabError) {
       await supabase.from('decks').delete().eq('id', deck.id)
       console.error(insertVocabError)
-      setSaveError('Không tạo được deck. Thử lại sau.')
+      setSaveError(() => m().createDeck.failed)
       setSaving(false)
       return
     }
 
     // The deck exists from here on, so a failure below leaves the form: saving again would make a
     // second deck. A deck without a saved number has the default.
-    let warning: string | undefined
+    let newWordsNotSaved = false
     if (newWordsPerDay !== NEW_WORDS_PER_DAY_DEFAULT) {
       const result = await saveDailyNewWords(supabase, {
         userId: user.id,
@@ -154,15 +157,21 @@ export function CreateDeckPage() {
         words: newWordsPerDay,
       })
       if (result.error !== null) {
-        warning = `Deck «${trimmedName}» đã được tạo, nhưng không lưu được số từ mới mỗi ngày (đang là ${NEW_WORDS_PER_DAY_DEFAULT}). Chọn lại số ở deck đó bên dưới, không cần tạo lại deck.`
+        newWordsNotSaved = true
       }
     }
 
     navigate('/decks', {
       replace: true,
-      state: { success: `Đã tạo deck «${trimmedName}».`, warning, warningDeckId: deck.id as string },
+      state: {
+        created: trimmedName,
+        newWordsNotSaved,
+        warningDeckId: deck.id as string,
+      } satisfies DecksLocationState,
     })
   }
+
+  const t = m().createDeck
 
   return (
     <div className="mx-auto max-w-lg">
@@ -171,7 +180,7 @@ export function CreateDeckPage() {
           ← Decks
         </Link>
       </p>
-      <h1>Tạo deck mới</h1>
+      <h1>{t.title}</h1>
 
       <form className="mt-6" onSubmit={(e) => void handleSave(e)}>
         <DeckForm
@@ -189,7 +198,7 @@ export function CreateDeckPage() {
           onVisibilityChange={setVisibility}
           onActivePoolSizeChange={setActivePoolSize}
           onNewWordsPerDayChange={setNewWordsPerDay}
-          newWordsHint={`Chỉ của riêng bạn. Deck mới tạo: hôm nay là ${NEW_WORDS_PER_DAY_DEFAULT} từ, số bạn chọn ở đây áp dụng từ ngày mai (giờ Phần Lan). Đợt từ đầu tiên lấy theo «Số từ học cùng lúc».`}
+          newWordsHint={t.newWordsHint(NEW_WORDS_PER_DAY_DEFAULT)}
           poolSizeValid={poolSizeValid}
           disabled={saving}
           autoFocusName
@@ -197,20 +206,20 @@ export function CreateDeckPage() {
 
         <div className="mt-5 max-w-lg">
           <FileField
-            label="File từ vựng (.txt, .csv)"
+            label={m().file.vocabLabel}
             accept={VOCAB_FILE_ACCEPT}
             fileName={fileName}
             disabled={saving}
-            hint="Mỗi dòng một từ, dạng: từ tiếng Phần Lan;nghĩa. Tối đa 500 dòng."
+            hint={t.fileHint}
             onFile={handleFile}
           />
         </div>
 
         {parsed ? (
           <section className="mt-10">
-            <h2>Xem trước</h2>
+            <h2>{t.preview}</h2>
             <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-              {validLines.length} từ hợp lệ
+              {t.validCount(validLines.length)}
               {' · '}
               <span
                 className={
@@ -219,7 +228,7 @@ export function CreateDeckPage() {
                     : undefined
                 }
               >
-                {errors.length} lỗi
+                {t.errorCount(errors.length)}
               </span>
             </p>
             {errors.length > 0 ? (
@@ -235,7 +244,7 @@ export function CreateDeckPage() {
                     finnish_word: line.finnishWord,
                     translation: line.translation,
                   }))}
-                  caption="Danh sách từ hợp lệ để tạo deck"
+                  caption={t.previewCaption}
                 />
               </div>
             ) : null}
@@ -250,7 +259,7 @@ export function CreateDeckPage() {
 
         <div className="mt-8">
           <Button type="submit" variant="primary" loading={saving} disabled={!canSave} className="w-full sm:w-auto">
-            {saving ? 'Đang lưu…' : 'Lưu deck'}
+            {saving ? m().common.saving : t.submit}
           </Button>
           {!canSave && !saving && blockedReason ? (
             <p

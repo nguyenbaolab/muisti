@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { axisMax, shortDay } from '../lib/chartFormat'
+import { axisMax } from '../lib/chartFormat'
 import type { WeekCount } from '../lib/learningProgress'
+import { formatDayMonth, formatNumber, m } from '../i18n'
 
 const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 const newFill = 'bg-[var(--color-series-new)] dark:bg-[var(--color-series-new-dark)]'
@@ -8,7 +9,7 @@ const reviewFill = 'bg-[var(--color-series-review)] dark:bg-[var(--color-series-
 const gridLine = 'border-t border-[var(--color-border)] dark:border-[var(--color-border-dark)]'
 
 function weekSummary(week: WeekCount): string {
-  return `Tuần từ ${shortDay(week.weekStart)}: ${week.newWords} từ mới, ${week.reviews} lượt ôn`
+  return m().chart.week(formatDayMonth(week.weekStart), week.newWords, week.reviews)
 }
 
 function Bar({ value, max, fill }: { value: number; max: number; fill: string }) {
@@ -38,8 +39,8 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
   return (
     <figure className="m-0">
       <div className={`flex flex-wrap gap-x-4 gap-y-1 text-xs ${muted}`}>
-        <LegendItem fill={newFill} label="Từ mới" />
-        <LegendItem fill={reviewFill} label="Lượt ôn" />
+        <LegendItem fill={newFill} label={m().chart.newWords} />
+        <LegendItem fill={reviewFill} label={m().chart.reviews} />
       </div>
 
       <div className="mt-5 flex gap-2">
@@ -49,11 +50,11 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
         >
           {[max, max / 2, 0].map((tick) => (
             <span
-              key={tick}
+              key={formatNumber(tick)}
               className="absolute right-0 translate-y-1/2 leading-none"
               style={{ bottom: `${(tick / max) * 100}%` }}
             >
-              {tick}
+              {formatNumber(tick)}
             </span>
           ))}
         </div>
@@ -91,7 +92,7 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
           <div aria-hidden="true" className={`mt-1 flex text-[11px] tabular-nums ${muted}`}>
             {weeks.map((week) => (
               <span key={week.weekStart} className="min-w-0 flex-1 text-center">
-                {shortDay(week.weekStart)}
+                {formatDayMonth(week.weekStart)}
               </span>
             ))}
           </div>
@@ -99,7 +100,7 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
       </div>
 
       <p className={`mt-1 text-xs tabular-nums sm:hidden ${muted}`}>
-        Vạch trên cùng: {max}, vạch giữa: {max / 2}
+        {m().chart.scale(max, max / 2)}
       </p>
 
       {/* Fixed height, so showing a week does not move the page. */}
@@ -108,24 +109,24 @@ export function WeeklyChart({ weeks }: { weeks: WeekCount[] }) {
       </p>
 
       <details className="text-xs">
-        <summary className={`cursor-pointer ${muted}`}>Xem dạng bảng</summary>
+        <summary className={`cursor-pointer ${muted}`}>{m().chart.asTable}</summary>
         <table className="mt-2 w-full max-w-sm border-collapse text-left tabular-nums">
           <thead>
             <tr className={muted}>
-              <th className="py-1 font-medium">Tuần từ</th>
-              <th className="py-1 text-right font-medium">Từ mới</th>
-              <th className="py-1 text-right font-medium">Lượt ôn</th>
+              <th className="py-1 font-medium">{m().chart.weekFrom}</th>
+              <th className="py-1 text-right font-medium">{m().chart.newWords}</th>
+              <th className="py-1 text-right font-medium">{m().chart.reviews}</th>
             </tr>
           </thead>
           <tbody>
             {weeks.map((week) => (
               <tr key={week.weekStart} className={gridLine}>
                 <td className="py-1">
-                  {shortDay(week.weekStart)}
-                  {week.partial ? ' (chưa đủ 7 ngày)' : ''}
+                  {formatDayMonth(week.weekStart)}
+                  {week.partial ? m().chart.partial : ''}
                 </td>
-                <td className="py-1 text-right">{week.newWords}</td>
-                <td className="py-1 text-right">{week.reviews}</td>
+                <td className="py-1 text-right">{formatNumber(week.newWords)}</td>
+                <td className="py-1 text-right">{formatNumber(week.reviews)}</td>
               </tr>
             ))}
           </tbody>

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { Button } from './Button'
+import { LanguageToggle } from './LanguageToggle'
 import { ThemeToggle } from './ThemeToggle'
+import { m } from '../i18n'
 
 function navClass({ isActive }: { isActive: boolean }): string {
   const base = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center border-b-2 px-2 no-underline'
@@ -48,6 +50,8 @@ export function AppLayout() {
     }
   }, [])
 
+  const t = m().nav
+
   return (
     <div className="min-h-svh">
       <header className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
@@ -59,26 +63,27 @@ export function AppLayout() {
           >
             Muisti
           </Link>
-          <nav aria-label="Mục chính" className="order-last flex w-full justify-between gap-2 text-sm md:order-none md:w-auto md:justify-start">
-            <NavLink to="/decks" className={navClass} title="Xem và học các deck của bạn">
-              Decks
+          <nav aria-label={t.main} className="order-last flex w-full justify-between gap-2 text-sm md:order-none md:w-auto md:justify-start">
+            <NavLink to="/decks" className={navClass} title={t.decksTitle}>
+              {t.decks}
             </NavLink>
-            <NavLink to="/review" className={navClass} title="Ôn các từ đến hạn trong mọi deck">
-              Ôn tập
+            <NavLink to="/review" className={navClass} title={t.reviewTitle}>
+              {t.review}
             </NavLink>
-            <NavLink to="/log" className={navClass} title="Xem nhật ký học theo ngày">
-              Nhật ký
+            <NavLink to="/log" className={navClass} title={t.logTitle}>
+              {t.log}
             </NavLink>
             {showAdminLink ? (
-              <NavLink to="/admin" className={navClass} title="Quản lý quota và quyền admin">
-                Admin
+              <NavLink to="/admin" className={navClass} title={t.adminTitle}>
+                {t.admin}
               </NavLink>
             ) : null}
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            <LanguageToggle />
             <ThemeToggle />
             <Button variant="secondary" className="px-3" onClick={() => void supabase.auth.signOut()}>
-              Đăng xuất
+              {t.signOut}
             </Button>
           </div>
         </div>

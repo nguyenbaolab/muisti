@@ -210,7 +210,9 @@ function buttonByText(text: string): HTMLButtonElement | null {
 
 function clickDateChip(date: string) {
   const chips = [...document.querySelectorAll('button')]
-  const byDate = chips.find((button) => (button.textContent ?? '').startsWith(date))
+  // Chips show the date as the interface writes it (dd/mm/yyyy in Vietnamese).
+  const shown = date.split('-').reverse().join('/')
+  const byDate = chips.find((button) => (button.textContent ?? '').startsWith(shown))
   if (byDate) {
     byDate.click()
     return
@@ -495,7 +497,7 @@ describe('study log practice page wiring', () => {
     await act(async () => {
       clickDateChip('2026-12-18')
     })
-    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-18', 'old-day button')
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 18/12/2026', 'old-day button')
     await act(async () => {
       practiceButton()?.click()
     })
@@ -513,7 +515,7 @@ describe('study log practice page wiring', () => {
     await act(async () => {
       clickDateChip('2026-12-18')
     })
-    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-18', 'old-day button')
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 18/12/2026', 'old-day button')
     queryDelayMs = 250
     await act(async () => {
       practiceButton()?.click()
@@ -523,7 +525,7 @@ describe('study log practice page wiring', () => {
     })
     await new Promise((resolve) => setTimeout(resolve, 400))
     assert.equal(practiceState(), null)
-    assert.match(document.body.textContent ?? '', /2026-12-17/)
+    assert.match(document.body.textContent ?? '', /17\/12\/2026/)
   })
 
   it('shows the empty-day message when the chosen day has no practice lines', async () => {
@@ -550,7 +552,7 @@ describe('study log practice page wiring', () => {
     ]
     await renderPractice(logPracticeLocationState(lines, '2026-12-18'))
     await waitFor(
-      () => (document.body.textContent ?? '').includes('Từ ngày 2026-12-18 — 2 từ'),
+      () => (document.body.textContent ?? '').includes('Từ ngày 18/12/2026 — 2 từ'),
       'preset caption',
     )
     const count = document.querySelector('input[type="number"]') as HTMLInputElement | null
@@ -579,7 +581,7 @@ describe('study log practice page wiring', () => {
     nowMs = RealDate.parse('2026-12-27T22:00:00Z')
     await rerenderLogAfterMidnight(act)
     await waitFor(
-      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      () => practiceButton()?.textContent === 'Luyện từ ngày 27/12/2026',
       'old-day button after re-render',
     )
     await act(async () => {
@@ -603,12 +605,12 @@ describe('study log practice page wiring', () => {
     await act(async () => {
       clickDateChip('2026-12-18')
     })
-    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-18', 'picked old day')
+    await waitFor(() => practiceButton()?.textContent === 'Luyện từ ngày 18/12/2026', 'picked old day')
     await act(async () => {
       clickDateChip('2026-12-27')
     })
     await waitFor(
-      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      () => practiceButton()?.textContent === 'Luyện từ ngày 27/12/2026',
       'returned to yesterday',
     )
     await act(async () => {
@@ -637,7 +639,7 @@ describe('study log practice page wiring', () => {
     )
     await rerenderLogAfterMidnight(act)
     await waitFor(
-      () => practiceButton()?.textContent === 'Luyện từ ngày 2026-12-27',
+      () => practiceButton()?.textContent === 'Luyện từ ngày 27/12/2026',
       'old-day button after empty new day',
     )
     await act(async () => {

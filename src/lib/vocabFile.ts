@@ -1,7 +1,7 @@
+import { m } from '../i18n'
+
 /** Shared accept list for vocab uploads: .txt / .csv by extension and MIME. */
 export const VOCAB_FILE_ACCEPT = '.txt,.csv,text/plain,text/csv'
-
-export const VOCAB_FILE_TYPE_ERROR = 'Chỉ nhận file .txt hoặc .csv.'
 
 const ACCEPTED_EXTENSIONS = ['.txt', '.csv'] as const
 
@@ -32,7 +32,7 @@ export function isAcceptedVocabFile(file: { name: string; type?: string }): bool
 }
 
 export function vocabFileTypeError(file: { name: string; type?: string }): string | null {
-  return isAcceptedVocabFile(file) ? null : VOCAB_FILE_TYPE_ERROR
+  return isAcceptedVocabFile(file) ? null : m().file.wrongType
 }
 
 /** First file in a drop or picker list, or null when the list is empty. */

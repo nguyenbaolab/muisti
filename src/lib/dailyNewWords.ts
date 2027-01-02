@@ -6,6 +6,7 @@ import {
   NEW_WORDS_PER_DAY_MIN,
   type NewWordBlock,
 } from './newWords'
+import { m } from '../i18n'
 
 /*
  * Each user's own number of new words per day, per deck. A saved number applies from the next
@@ -30,11 +31,6 @@ export const NEW_WORDS_PER_DAY_CHOICES = Array.from(
   { length: NEW_WORDS_PER_DAY_MAX - NEW_WORDS_PER_DAY_MIN + 1 },
   (_, i) => NEW_WORDS_PER_DAY_MIN + i,
 )
-
-export const DAILY_NEW_WORDS_UNREAD_NOTICE =
-  'Chưa thêm từ mới vì không đọc được số từ mới mỗi ngày.'
-
-export const DAILY_NEW_WORDS_SAVE_ERROR = 'Không lưu được số từ mới mỗi ngày. Thử lại sau.'
 
 export function isValidNewWordsPerDay(value: number): boolean {
   return (
@@ -71,7 +67,11 @@ export async function saveDailyNewWords(
   args: { userId: string; deckId: string; words: number },
 ): Promise<{ error: string } | { error: null; saved: DailyNewWords }> {
   if (!isValidNewWordsPerDay(args.words)) {
-    return { error: `Chọn số nguyên từ ${NEW_WORDS_PER_DAY_MIN} đến ${NEW_WORDS_PER_DAY_MAX}.` }
+    return {
+      get error() {
+        return m().newWords.range(NEW_WORDS_PER_DAY_MIN, NEW_WORDS_PER_DAY_MAX)
+      },
+    }
   }
   // Only the chosen number is sent; the trigger fills in the rest.
   const { data, error } = await client
@@ -84,7 +84,11 @@ export async function saveDailyNewWords(
     .single()
   if (error || !data) {
     console.error('saveDailyNewWords', error)
-    return { error: DAILY_NEW_WORDS_SAVE_ERROR }
+    return {
+      get error() {
+        return m().newWords.saveFailed
+      },
+    }
   }
   // Saved just now, so the number it replaces is still today's.
   const row = data as { words_per_day: number; previous_words_per_day: number }
@@ -92,11 +96,11 @@ export async function saveDailyNewWords(
 }
 
 export function newWordsOverPoolMessage(words: number, poolSize: number): string {
-  return `Có thể thêm ít hơn ${words} từ vì số từ học cùng lúc là ${poolSize}.`
+  return m().newWords.overPool(words, poolSize)
 }
 
 export function dailyNewWordsMessage({ today, next }: DailyNewWords): string {
-  return `Hôm nay: ${today} từ. Từ ngày mai: ${next} từ.`
+  return m().newWords.todayAndNext(today, next)
 }
 
 /**
@@ -105,16 +109,16 @@ export function dailyNewWordsMessage({ today, next }: DailyNewWords): string {
  */
 export function newWordBlockMessage(block: NewWordBlock, when: 'now' | 'session'): string {
   const limit = NEW_WORD_DUE_BACKLOG_LIMIT
+  const t = m().newWords
   if (block.kind === 'backlog') {
     return when === 'now'
-      ? `Chưa thêm từ mới vì đang có ${block.dueCount} từ đến hạn (hơn ${limit}). Ôn bớt thì từ mới sẽ được thêm lại.`
-      : `Phiên này không thêm từ mới vì lúc bắt đầu có ${block.dueCount} từ đến hạn (hơn ${limit}).`
+      ? t.backlogNow(block.dueCount, limit)
+      : t.backlogSession(block.dueCount, limit)
   }
-  const prefix = when === 'now' ? '' : 'Phiên này: '
-  const full = `số từ học cùng lúc (${block.poolSize})`
-  const text =
-    block.freeSlots === 0
-      ? `chưa thêm được từ mới vì ${full} đã đầy. Từ có lịch ôn xa hơn sẽ nhường chỗ.`
-      : `chỉ thêm được ${block.freeSlots} từ mới vì ${full} chỉ còn chừng đó chỗ.`
-  return prefix ? prefix + text : text[0].toUpperCase() + text.slice(1)
+  if (block.freeSlots === 0) {
+    return when === 'now' ? t.poolFullNow(block.poolSize) : t.poolFullSession(block.poolSize)
+  }
+  return when === 'now'
+    ? t.poolShortNow(block.freeSlots, block.poolSize)
+    : t.poolShortSession(block.freeSlots, block.poolSize)
 }

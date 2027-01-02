@@ -3,6 +3,7 @@ import { helsinkiIsoDate } from '../lib/helsinkiDate'
 import { loadLearningProgress, type LearningProgress } from '../lib/learningProgressData'
 import { supabase } from '../lib/supabase'
 import { LearningProgressView } from './LearningProgressView'
+import { m } from '../i18n'
 
 type State =
   | { status: 'loading' }
@@ -38,18 +39,18 @@ export function LearningProgressSection() {
 
   return (
     <section aria-labelledby="learning-progress-heading" className="min-w-0">
-      <h2 id="learning-progress-heading">Tiến độ học</h2>
+      <h2 id="learning-progress-heading">{m().progress.title}</h2>
       {state.status === 'loading' ? (
         // Holds roughly the height of the figures and chart, so they do not push the page.
         <p
           role="status"
           className="mt-2 min-h-96 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
         >
-          Đang tải tiến độ…
+          {m().progress.loading}
         </p>
       ) : state.status === 'error' ? (
         <p role="alert" className="mt-2 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-          Không tải được tiến độ học.
+          {m().progress.loadFailed}
         </p>
       ) : (
         <LearningProgressView progress={state.progress} />

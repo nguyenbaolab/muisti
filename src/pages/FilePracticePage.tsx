@@ -17,6 +17,7 @@ import {
   applyWrong,
   type SessionCard,
 } from '../lib/session'
+import { m, useMessage } from '../i18n'
 
 type PageState = 'upload' | 'setup' | 'reviewing' | 'done'
 type AskMode = 'type' | 'mcq'
@@ -102,7 +103,7 @@ export function FilePracticePage() {
   const [logDate, setLogDate] = useState<string | null>(initialPreset?.date ?? null)
   const [logNewOnly, setLogNewOnly] = useState(Boolean(initialPreset?.newOnly))
   const [parseErrors, setParseErrors] = useState<ParseError[]>([])
-  const [uploadMessage, setUploadMessage] = useState<string | null>(null)
+  const [uploadMessage, setUploadMessage] = useMessage()
   const [validLines, setValidLines] = useState<ValidLine[]>(initialPreset?.lines ?? [])
 
   const [typeEnabled, setTypeEnabled] = useState(true)
@@ -197,7 +198,7 @@ export function FilePracticePage() {
       if (result.validLines.length === 0) {
         setParseErrors([])
         setValidLines([])
-        setUploadMessage('File không có từ nào hợp lệ.')
+        setUploadMessage(() => m().filePractice.noValidWords)
         return
       }
 
@@ -210,7 +211,7 @@ export function FilePracticePage() {
       setPageState('setup')
     }
     reader.onerror = () => {
-      setUploadMessage('Không đọc được file.')
+      setUploadMessage(() => m().file.readFailed)
       setParseErrors([])
       setValidLines([])
     }
@@ -366,7 +367,7 @@ export function FilePracticePage() {
     setElapsedSec(0)
     setQuestionNumber(0)
     setPageState('setup')
-  }, [location.key, location.state, today])
+  }, [location.key, location.state, today, setUploadMessage])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -425,20 +426,20 @@ export function FilePracticePage() {
   if (pageState === 'upload') {
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Luyện file tự do</h1>
+        <h1>{m().filePractice.title}</h1>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Upload file từ vựng để luyện nhanh trong phiên này. Không lưu vào deck hay lịch ôn.
+          {m().filePractice.intro}
         </p>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Mỗi dòng: từ tiếng Phần Lan;nghĩa. Tối đa 500 dòng.
+          {m().filePractice.format}
         </p>
         <div className="mt-8 max-w-lg">
           <FileField
-            label="File từ vựng (.txt, .csv)"
+            label={m().file.vocabLabel}
             accept={VOCAB_FILE_ACCEPT}
             fileName={fileName}
             onFile={handleFile}
-            hint="Cùng định dạng với file tạo deck."
+            hint={m().filePractice.sameFormat}
           />
         </div>
         {parseErrors.length > 0 ? (
@@ -447,7 +448,7 @@ export function FilePracticePage() {
               role="alert"
               className="mt-4 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]"
             >
-              File có {parseErrors.length} lỗi. Sửa file rồi chọn lại file.
+              {m().filePractice.hasErrors(parseErrors.length)}
               {fileName ? ` (${fileName})` : ''}
             </p>
             <div className="mt-4">
@@ -465,7 +466,7 @@ export function FilePracticePage() {
         ) : null}
         <div className="mt-10">
           <Link to="/decks" className={buttonSecondaryClassName}>
-            Về Decks
+            {m().common.backDecks}
           </Link>
         </div>
       </div>
@@ -476,16 +477,16 @@ export function FilePracticePage() {
     const startDisabled = enabledForms.length === 0
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Luyện file tự do</h1>
+        <h1>{m().filePractice.title}</h1>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
           {fromStudyLog && logDate
             ? filePracticeLogCaption(logDate, today, validLines.length, logNewOnly)
-            : `${fileName ? `File: ${fileName}` : 'File đã tải'} — ${validLines.length} từ hợp lệ. Không ghi database.`}
+            : m().filePractice.fileSummary(fileName, validLines.length)}
         </p>
 
         <div className="mt-8 max-w-xs">
           <Input
-            label="Số từ luyện"
+            label={m().filePractice.howMany}
             type="number"
             min={1}
             max={validLines.length}
@@ -508,7 +509,7 @@ export function FilePracticePage() {
         </div>
 
         <fieldset className="mt-8 w-full border-0 p-0">
-          <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Hình thức hỏi</legend>
+          <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>{m().session.forms}</legend>
           <div className="flex flex-col gap-3">
             <label className="flex cursor-pointer items-start gap-2.5">
               <input
@@ -519,10 +520,10 @@ export function FilePracticePage() {
               />
               <span>
                 <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Gõ chữ
+                  {m().session.formType}
                 </span>
                 <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện nghĩa → gõ từ Phần
+                  {m().session.formTypeHint}
                 </span>
               </span>
             </label>
@@ -535,10 +536,10 @@ export function FilePracticePage() {
               />
               <span>
                 <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Trắc nghiệm chọn nghĩa
+                  {m().session.formMeaning}
                 </span>
                 <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện từ Phần → chọn nghĩa
+                  {m().session.formMeaningHint}
                 </span>
               </span>
             </label>
@@ -551,10 +552,10 @@ export function FilePracticePage() {
               />
               <span>
                 <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                  Trắc nghiệm chọn từ
+                  {m().session.formWord}
                 </span>
                 <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                  Hiện nghĩa → chọn từ Phần
+                  {m().session.formWordHint}
                 </span>
               </span>
             </label>
@@ -562,11 +563,11 @@ export function FilePracticePage() {
         </fieldset>
 
         <details className="mt-3 text-sm">
-          <summary className={`cursor-pointer ${mutedTextClassName}`}>Cách hỏi và phím tắt</summary>
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>{m().filePractice.howTitle}</summary>
           <div className={`mt-2 space-y-2 ${mutedTextClassName}`}>
-            <p>Chọn ít nhất một hình thức. Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.</p>
+            <p>{m().filePractice.howPick}</p>
             <p className="hidden sm:block" aria-hidden="true">
-              Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
+              {m().session.keys}
             </p>
           </div>
         </details>
@@ -578,20 +579,20 @@ export function FilePracticePage() {
             disabled={startDisabled}
             onClick={() => startFilePractice()}
           >
-            Bắt đầu luyện tập
+            {m().common.startPractice}
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
-            {fromStudyLog ? 'Chọn file' : 'Đổi file'}
+            {fromStudyLog ? m().file.choose : m().file.change}
           </Button>
           {fromStudyLog ? (
             <Link to="/log" className={buttonSecondaryClassName}>
-              Về nhật ký
+              {m().filePractice.backLog}
             </Link>
           ) : null}
         </div>
         {startDisabled ? (
           <div className={`mt-2 text-sm ${mutedTextClassName}`} role="status">
-            Chọn ít nhất một hình thức hỏi.
+            {m().session.needForm}
           </div>
         ) : null}
       </div>
@@ -608,17 +609,17 @@ export function FilePracticePage() {
 
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Hoàn thành!</h1>
+        <h1>{m().session.finished}</h1>
         <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-          Đã luyện {initialSessionSize} từ trong {elapsedLabel}.
+          {m().filePractice.practised(initialSessionSize, elapsedLabel)}
         </div>
         <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-          Phiên này chỉ trong bộ nhớ. Không ghi deck hay lịch SRS.
+          {m().filePractice.memoryOnly}
         </p>
 
         <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3">
           <div>
-            <div className={`text-xs ${mutedTextClassName}`}>Đúng lần đầu</div>
+            <div className={`text-xs ${mutedTextClassName}`}>{m().filePractice.firstTry}</div>
             <div
               className={
                 firstTryOk > 0
@@ -630,7 +631,7 @@ export function FilePracticePage() {
             </div>
           </div>
           <div>
-            <div className={`text-xs ${mutedTextClassName}`}>Từng sai</div>
+            <div className={`text-xs ${mutedTextClassName}`}>{m().filePractice.missed}</div>
             <div
               className={
                 wrongCards.length > 0
@@ -646,7 +647,7 @@ export function FilePracticePage() {
         {wrongCards.length > 0 ? (
           <div className="mt-10">
             <h2 className="text-lg font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-              Từ đã sai
+              {m().filePractice.missedWords}
             </h2>
             <ul className="mt-4 space-y-2 text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
               {wrongCards.map((c) => (
@@ -658,18 +659,18 @@ export function FilePracticePage() {
             </ul>
           </div>
         ) : (
-          <p className={`mt-8 text-sm ${mutedTextClassName}`}>Không sai từ nào.</p>
+          <p className={`mt-8 text-sm ${mutedTextClassName}`}>{m().filePractice.noneMissed}</p>
         )}
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Button type="button" variant="primary" onClick={backToSetup}>
-            {fromStudyLog ? 'Luyện lại' : 'Luyện lại file này'}
+            {fromStudyLog ? m().filePractice.again : m().filePractice.againFile}
           </Button>
           <Button type="button" variant="secondary" onClick={resetToUpload}>
-            Luyện file khác
+            {m().filePractice.another}
           </Button>
           <Link to="/decks" className={buttonSecondaryClassName}>
-            Về Decks
+            {m().common.backDecks}
           </Link>
         </div>
       </div>
@@ -682,7 +683,7 @@ export function FilePracticePage() {
     return (
       <div className="mx-auto w-full max-w-xl">
         <div className={mutedTextClassName} role="status">
-          Đang chuẩn bị…
+          {m().filePractice.preparing}
         </div>
       </div>
     )
@@ -700,19 +701,19 @@ export function FilePracticePage() {
   return (
     <div className="mx-auto w-full max-w-xl">
       <div className="flex flex-col gap-6">
-        <h1 className="sr-only">Luyện file tự do</h1>
+        <h1 className="sr-only">{m().filePractice.title}</h1>
 
         {initialSessionSize > 0 ? (
           <div>
             <div className={`text-xs ${mutedTextClassName}`}>
-              {completedCount} / {initialSessionSize} từ
+              {m().session.progress(completedCount, initialSessionSize)}
             </div>
             <div className={`mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs ${mutedTextClassName}`}>
               <span>
-                Câu {questionNumber} / {plannedAttempts}
+                {m().session.question(questionNumber, plannedAttempts)}
               </span>
-              <span>Đúng {correctAttempts}</span>
-              <span>Sai {wrongAttempts}</span>
+              <span>{m().session.right(correctAttempts)}</span>
+              <span>{m().session.wrong(wrongAttempts)}</span>
               <span>{hudTime}</span>
             </div>
             <div
@@ -720,7 +721,7 @@ export function FilePracticePage() {
               aria-valuemin={0}
               aria-valuemax={initialSessionSize}
               aria-valuenow={completedCount}
-              aria-label="Tiến độ phiên luyện file"
+              aria-label={m().filePractice.progressLabel}
               className="mt-2 h-0.5 w-full overflow-hidden rounded-base bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]"
             >
               <div
@@ -735,7 +736,7 @@ export function FilePracticePage() {
 
         <div>
           <div className={`text-xs ${mutedTextClassName}`}>
-            {showMeaningPrompt ? 'Nghĩa' : 'Tiếng Phần'}
+            {showMeaningPrompt ? m().session.prompt : m().session.promptFinnish}
           </div>
           <div className="mt-1 break-words text-2xl font-medium leading-snug text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
             {showMeaningPrompt ? card.translation : card.finnishWord}
@@ -746,7 +747,7 @@ export function FilePracticePage() {
           {askMode === 'type' ? (
             <Input
               ref={typedInputRef}
-              label="Gõ từ tiếng Phần Lan"
+              label={m().session.typeFinnish}
               type="text"
               value={typedAnswer}
               onChange={(e) => setTypedAnswer(e.target.value)}
@@ -760,7 +761,7 @@ export function FilePracticePage() {
           ) : (
             <fieldset className="w-full border-0 p-0">
               <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>
-                {mcqDirection === 'meaning' ? 'Chọn nghĩa' : 'Chọn từ tiếng Phần Lan'}
+                {mcqDirection === 'meaning' ? m().session.chooseMeaning : m().session.chooseFinnish}
               </legend>
               <div>
                 {mcqOptions.map((option, index) => {
@@ -795,11 +796,11 @@ export function FilePracticePage() {
                       </span>
                       {mark === 'right' ? (
                         <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
-                          ✓ Đáp án đúng
+                          {m().session.correctOption}
                         </span>
                       ) : mark === 'wrong' ? (
                         <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-                          ✗ Bạn chọn
+                          {m().session.yourOption}
                         </span>
                       ) : null}
                     </button>
@@ -818,7 +819,7 @@ export function FilePracticePage() {
                   disabled={!canSubmit}
                   className="w-full sm:w-auto"
                 >
-                  Trả lời
+                  {m().session.answer}
                 </Button>
               </div>
             ) : null
@@ -835,10 +836,10 @@ export function FilePracticePage() {
                     : 'text-lg font-medium text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]'
                 }
               >
-                {feedback.correct ? 'Đúng!' : 'Sai.'}
+                {feedback.correct ? m().session.correct : m().session.incorrect}
               </div>
               <div className="mt-2 text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                <span className={mutedTextClassName}>Đáp án: </span>
+                <span className={mutedTextClassName}>{m().session.answerIs}</span>
                 <strong>{feedbackAnswer}</strong>
               </div>
               <div className="mt-6">
@@ -848,7 +849,7 @@ export function FilePracticePage() {
                   onClick={handleNext}
                   className="w-full sm:w-auto"
                 >
-                  Tiếp theo
+                  {m().session.next}
                 </Button>
               </div>
             </div>
@@ -856,10 +857,10 @@ export function FilePracticePage() {
 
           <div className={`hidden text-xs sm:block ${mutedTextClassName}`} aria-hidden="true">
             {feedback
-              ? 'Enter để tiếp tục'
+              ? m().session.enterContinue
               : askMode === 'type'
-                ? 'Enter để trả lời'
-                : 'Nhấn A–D để chọn đáp án'}
+                ? m().session.enterAnswer
+                : m().session.pickLetter}
           </div>
         </form>
       </div>

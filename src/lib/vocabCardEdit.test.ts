@@ -4,11 +4,10 @@ import { describe, it } from 'node:test'
 import {
   STALE_EXERCISE_COOLDOWN_UNTIL,
   updateVocabCard,
-  validateVocabCardEdit,
-  VOCAB_CARD_CACHE_RETIRE_FAILED,
-  VOCAB_CARD_SAVE_FAILED,
+  validateVocabCardEdit,
   type VocabCardUpdateClient,
 } from './vocabCardEdit.ts'
+import { vi } from '../i18n/vi'
 
 type Call = { method: string; args: unknown[] }
 type Result = { data?: unknown; error?: { message: string } | null }
@@ -205,7 +204,7 @@ describe('updateVocabCard', () => {
       existing,
     })
 
-    assert.equal(result.error, VOCAB_CARD_CACHE_RETIRE_FAILED)
+    assert.equal(result.error, vi.card.cacheFailed)
     assert.deepEqual(result.fields, { finnishWord: 'koti', translation: 'home' })
     assert.equal(
       calls.some((call) => call.args[0] === 'generated_exercises'),
@@ -224,7 +223,7 @@ describe('updateVocabCard', () => {
       existing,
     })
 
-    assert.equal(result.error, VOCAB_CARD_SAVE_FAILED)
+    assert.equal(result.error, vi.card.saveFailed)
     assert.equal(result.fields, null)
   })
 
@@ -239,7 +238,7 @@ describe('updateVocabCard', () => {
       existing,
     })
 
-    assert.equal(result.error, VOCAB_CARD_SAVE_FAILED)
+    assert.equal(result.error, vi.card.saveFailed)
     assert.equal(result.fields, null)
   })
 })
@@ -255,8 +254,8 @@ describe('deck card edit wiring', () => {
 
     assert.match(detailSource, /VocabCardRow/)
     assert.match(detailSource, /updateVocabCard/)
-    assert.match(rowSource, /Hủy/)
-    assert.match(rowSource, /Lưu/)
+    assert.match(rowSource, /common\.cancel/)
+    assert.match(rowSource, /common\.save\b/)
     assert.match(rowSource, /Escape/)
     assert.match(rowSource, /isComposing/)
     assert.match(rowSource, /readOnly=\{saving\}/)

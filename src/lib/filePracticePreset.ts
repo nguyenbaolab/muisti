@@ -1,5 +1,6 @@
 import type { ValidLine } from './deckParser'
 import { helsinkiIsoDate, isIsoDate } from './helsinkiDate'
+import { formatDate, m } from '../i18n'
 
 export const FILE_PRACTICE_LOG_SOURCE = 'study-log' as const
 /** Older /log sessions used this source and omitted the date (always Helsinki today). */
@@ -79,8 +80,7 @@ export function filePracticeLogCaption(
   wordCount: number,
   newOnly = false,
 ): string {
-  const dayLabel = date === today ? 'hôm nay' : `ngày ${date}`
-  return `${newOnly ? 'Từ mới' : 'Từ'} ${dayLabel} — ${wordCount} từ. Không ghi database.`
+  return m().filePractice.logSummary(date === today ? null : formatDate(date), newOnly, wordCount)
 }
 
 /**
