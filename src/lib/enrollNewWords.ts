@@ -8,8 +8,7 @@ import {
   type NewWordBlock,
   type NewWordProgressRow,
 } from './newWords'
-
-export const ENROLL_ERROR_COPY = 'Không thêm được từ mới. Thử lại sau.'
+import { m } from '../i18n'
 
 /** Schema defaults on user_vocab_progress: ease_factor 2.5, interval_days 0, review_count 0. */
 const ENROLL_EASE_FACTOR = 2.5
@@ -67,7 +66,12 @@ export async function enrollNewWords(
 ): Promise<EnrollResult> {
   const fail = (step: string, error: unknown): EnrollResult => {
     console.error(`enrollNewWords: ${step}`, error)
-    return { fatalError: ENROLL_ERROR_COPY, enrolledCount: 0 }
+    return {
+      get fatalError() {
+        return m().newWords.enrollFailed
+      },
+      enrolledCount: 0,
+    }
   }
   const none: EnrollResult = { fatalError: null, enrolledCount: 0 }
 

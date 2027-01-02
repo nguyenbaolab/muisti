@@ -1,4 +1,5 @@
 import { Button } from './Button'
+import { m } from '../i18n'
 
 type VocabSelectionBarProps = {
   selectedCount: number
@@ -27,10 +28,11 @@ export function VocabSelectionBar({
   const filtered = shownCount < totalCount
   // With some words hidden by a search, «Bỏ chọn» is offered once every shown one is ticked.
   const offerClear = allShownSelected && selectedCount > 0
+  const t = m().selection
   return (
-    <div role="group" aria-label="Chọn từ để xóa" className="flex flex-wrap items-center gap-2">
+    <div role="group" aria-label={t.label} className="flex flex-wrap items-center gap-2">
       <p className="mr-auto text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]" aria-live="polite">
-        Đã chọn {selectedCount}/{totalCount} từ
+        {t.count(selectedCount, totalCount)}
       </p>
       <Button
         type="button"
@@ -38,10 +40,10 @@ export function VocabSelectionBar({
         disabled={deleting || (shownCount === 0 && !offerClear)}
         onClick={offerClear ? onClear : onSelectAll}
       >
-        {offerClear ? 'Bỏ chọn tất cả' : filtered ? `Chọn ${shownCount} từ đang hiện` : 'Chọn tất cả'}
+        {offerClear ? t.clear : filtered ? t.selectShown(shownCount) : t.selectAll}
       </Button>
       <Button type="button" variant="secondary" disabled={deleting} onClick={onCancel}>
-        Hủy
+        {m().common.cancel}
       </Button>
       <Button
         type="button"
@@ -50,7 +52,7 @@ export function VocabSelectionBar({
         disabled={selectedCount === 0}
         onClick={onDelete}
       >
-        {deleting ? 'Đang xóa…' : selectedCount > 0 ? `Xóa ${selectedCount} từ` : 'Xóa'}
+        {deleting ? m().common.deleting : selectedCount > 0 ? t.deleteCount(selectedCount) : t.delete}
       </Button>
     </div>
   )

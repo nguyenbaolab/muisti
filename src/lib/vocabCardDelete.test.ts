@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it, mock } from 'node:test'
 import {
   VOCAB_DELETE_BATCH_SIZE,
-  VOCAB_DELETE_SHARED_WARNING,
   deleteVocabCards,
   vocabDeleteConfirmMessage,
   type VocabCardDeleteClient,
 } from './vocabCardDelete.ts'
+import { vi } from '../i18n/vi'
 
 type Request = { table: string; deckId: unknown; ids: string[] }
 
@@ -204,6 +204,6 @@ describe('vocabDeleteConfirmMessage', () => {
   })
 
   it('warns that other people lose the word too when the deck is shared', () => {
-    assert.ok(vocabDeleteConfirmMessage(['talo'], true).includes(VOCAB_DELETE_SHARED_WARNING))
+    assert.ok(vocabDeleteConfirmMessage(['talo'], true).includes(vi.vocabDelete.shared))
   })
 })

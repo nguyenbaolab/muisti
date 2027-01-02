@@ -1,26 +1,28 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '../components/Button'
 import { Input } from '../components/Input'
+import { LanguageToggle } from '../components/LanguageToggle'
 import { supabase } from '../lib/supabase'
+import { m, useMessage } from '../i18n'
 
 function mapAuthError(message: string): string {
   if (message.includes('Invalid login credentials')) {
-    return 'Email hoặc mật khẩu không đúng.'
+    return m().login.badCredentials
   }
   if (message.includes('Email not confirmed')) {
-    return 'Email chưa được xác nhận.'
+    return m().login.notConfirmed
   }
   const lower = message.toLowerCase()
   if (lower.includes('rate limit') || lower.includes('too many')) {
-    return 'Thử quá nhiều lần. Vui lòng đợi một lúc rồi thử lại.'
+    return m().login.rateLimited
   }
-  return 'Không đăng nhập được. Thử lại sau.'
+  return m().login.failed
 }
 
 export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [loading, setLoading] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -36,30 +38,35 @@ export function LoginPage() {
 
       if (signInError) {
         console.error(signInError)
-        setError(mapAuthError(signInError.message))
+        setError(() => mapAuthError(signInError.message))
       }
     } catch (caught) {
       console.error(caught)
-      setError('Không đăng nhập được. Thử lại sau.')
+      setError(() => m().login.failed)
     } finally {
       setLoading(false)
     }
   }
 
+  const t = m().login
+
   return (
-    <main className="flex min-h-svh items-center justify-center px-4 sm:px-6">
+    <main className="relative flex min-h-svh items-center justify-center px-4 sm:px-6">
+      <div className="absolute top-3 right-3 sm:top-4 sm:right-6">
+        <LanguageToggle />
+      </div>
       <div className="w-full max-w-sm text-left">
         <p className="text-sm font-medium text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
           Muisti
         </p>
-        <h1>Đăng nhập</h1>
+        <h1>{t.title}</h1>
         <p className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Học từ vựng tiếng Phần Lan
+          {t.tagline}
         </p>
 
         <form className="mt-8 space-y-4" onSubmit={(e) => void handleSubmit(e)}>
           <Input
-            label="Email"
+            label={t.email}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -68,7 +75,7 @@ export function LoginPage() {
             autoFocus
           />
           <Input
-            label="Mật khẩu"
+            label={t.password}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -77,7 +84,7 @@ export function LoginPage() {
             error={error ?? undefined}
           />
           <Button type="submit" variant="primary" className="w-full" loading={loading}>
-            {loading ? 'Đang đăng nhập…' : 'Đăng nhập'}
+            {loading ? t.submitting : t.title}
           </Button>
         </form>
       </div>

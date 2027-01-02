@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { m } from '../i18n'
 
 export type VocabCardUpdateClient = Pick<SupabaseClient, 'from'>
 
@@ -12,9 +13,17 @@ export type ExistingVocabCard = {
   finnish_word: string
 }
 
-export const VOCAB_CARD_SAVE_FAILED = 'Không lưu được thẻ. Thử lại sau.'
-export const VOCAB_CARD_CACHE_RETIRE_FAILED =
-  'Đã lưu thẻ nhưng chưa làm mới được bài luyện. Thử lại sau.'
+/** `error` is read when shown, so it follows a language switch. */
+function failure(message: () => string, fields: VocabCardFields | null = null) {
+  return {
+    fields,
+    get error() {
+      return message()
+    },
+  }
+}
+
+const saveFailed = () => m().card.saveFailed
 
 /**
  * Far-future cooldown so Level 2 pool lookup skips exercises generated from
@@ -38,15 +47,15 @@ export function validateVocabCardEdit(args: {
   const translation = args.translation.trim()
 
   if (!finnishWord) {
-    return { fields: null, error: 'Thiếu từ tiếng Phần Lan.' }
+    return failure(() => m().card.needWord)
   }
 
   if (finnishWord.includes(';')) {
-    return { fields: null, error: 'Từ tiếng Phần Lan không được chứa dấu ;' }
+    return failure(() => m().card.noSemicolon)
   }
 
   if (!translation) {
-    return { fields: null, error: 'Thiếu nghĩa.' }
+    return failure(() => m().card.needMeaning)
   }
 
   const duplicate = args.existing.find(
@@ -55,7 +64,7 @@ export function validateVocabCardEdit(args: {
       item.finnish_word.trim().toLowerCase() === finnishWord.toLowerCase(),
   )
   if (duplicate) {
-    return { fields: null, error: `Từ «${finnishWord}» đã có trong deck.` }
+    return failure(() => m().card.duplicate(finnishWord))
   }
 
   return { fields: { finnishWord, translation }, error: null }
@@ -84,7 +93,7 @@ export async function updateVocabCard(
     existing: args.existing,
   })
   if (validated.error || !validated.fields) {
-    return { error: validated.error, fields: null }
+    return validated
   }
 
   const { data, error } = await client
@@ -100,11 +109,11 @@ export async function updateVocabCard(
 
   if (error) {
     console.error(error)
-    return { error: VOCAB_CARD_SAVE_FAILED, fields: null }
+    return failure(saveFailed)
   }
 
   if (!data) {
-    return { error: VOCAB_CARD_SAVE_FAILED, fields: null }
+    return failure(saveFailed)
   }
 
   // Retire cached exercises even when the retry writes the same card text:
@@ -117,7 +126,7 @@ export async function updateVocabCard(
   if (cacheError) {
     console.error(cacheError)
     // The card row is already updated. Return the saved fields so the UI can match the database.
-    return { error: VOCAB_CARD_CACHE_RETIRE_FAILED, fields: validated.fields }
+    return failure(() => m().card.cacheFailed, validated.fields)
   }
 
   return { error: null, fields: validated.fields }

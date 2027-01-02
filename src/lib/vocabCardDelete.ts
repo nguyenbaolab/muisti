@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { m } from '../i18n'
 
 export type VocabCardDeleteClient = Pick<SupabaseClient, 'from'>
 
@@ -8,34 +9,23 @@ export const VOCAB_DELETE_BATCH_SIZE = 100
 /** How many words the confirmation names one by one before it only gives the count. */
 const NAMED_WORDS_LIMIT = 5
 
-export const VOCAB_DELETE_SHARED_WARNING =
-  'Deck này đang công khai: từ sẽ mất với cả người khác đang xem hoặc học deck này, cùng tiến độ học của họ. Bản họ đã clone không bị ảnh hưởng.'
-
 /** `words` are the Finnish words about to be deleted; `shared` = other people can reach the deck. */
 export function vocabDeleteConfirmMessage(words: string[], shared: boolean): string {
+  const t = m().vocabDelete
   const single = words.length === 1
   const named = words.map((word) => `«${word}»`).join(', ')
   const question = single
-    ? `Xóa từ ${named}?`
+    ? t.askOne(named)
     : words.length <= NAMED_WORDS_LIMIT
-      ? `Xóa ${words.length} từ: ${named}?`
-      : `Xóa ${words.length} từ đã chọn?`
-  const loss = `Tiến độ học của ${single ? 'từ này' : 'các từ này'} cũng bị xóa. Không thể hoàn tác.`
-  return [question, loss, ...(shared ? [VOCAB_DELETE_SHARED_WARNING] : []), 'Nhật ký học đã ghi vẫn giữ nguyên.'].join(
-    '\n\n',
-  )
+      ? t.askNamed(words.length, named)
+      : t.askCount(words.length)
+  return [question, t.loss(single), ...(shared ? [t.shared] : []), t.logKept].join('\n\n')
 }
 
 function deleteError(deleted: number, left: number, unknown: boolean): string {
-  if (unknown) {
-    const words = deleted === 0 && left === 1 ? 'từ' : `${left} từ${deleted > 0 ? ' còn lại' : ''}`
-    const done = deleted > 0 ? `Đã xóa ${deleted} từ. ` : ''
-    return `${done}Chưa biết ${words} đã được xóa hay chưa vì không nhận được trả lời. Tải lại trang để kiểm tra.`
-  }
-  if (deleted === 0) {
-    return `Không xóa được ${left === 1 ? 'từ' : `${left} từ`}. Tải lại trang rồi thử lại.`
-  }
-  return `Đã xóa ${deleted} từ, còn ${left} từ chưa xóa được. Tải lại trang rồi thử lại.`
+  const t = m().vocabDelete
+  if (unknown) return t.unknown(deleted, left)
+  return deleted === 0 ? t.noneDeleted(left) : t.partial(deleted, left)
 }
 
 /** Which of `ids` the deck still has, or null when that cannot be read. */
@@ -98,5 +88,11 @@ export async function deleteVocabCards(
   }
 
   const left = args.vocabItemIds.length - deletedIds.length
-  return { deletedIds, error: left > 0 ? deleteError(deletedIds.length, left, unknown) : null }
+  const wasUnknown = unknown
+  return {
+    deletedIds,
+    get error() {
+      return left > 0 ? deleteError(deletedIds.length, left, wasUnknown) : null
+    },
+  }
 }

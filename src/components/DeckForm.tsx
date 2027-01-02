@@ -1,5 +1,5 @@
 import { NEW_WORDS_PER_DAY_CHOICES, newWordsOverPoolMessage } from '../lib/dailyNewWords'
-import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
+import { deckStartReviewPoolHint } from '../lib/deckLimits'
 import {
   NEW_WORD_DUE_BACKLOG_LIMIT,
   NEW_WORD_SLOT_INTERVAL_DAYS,
@@ -11,6 +11,7 @@ import { Input } from './Input'
 import { RadioGroup } from './RadioGroup'
 import { Select } from './Select'
 import { Textarea } from './Textarea'
+import { m } from '../i18n'
 
 export type DeckFormValues = {
   name: string
@@ -55,10 +56,12 @@ export function DeckForm({
   autoFocusName = false,
   showEditPoolHint = false,
 }: DeckFormProps) {
+  const t = m().deckForm
+
   return (
     <div className="flex max-w-lg flex-col gap-5">
       <Input
-        label="Tên deck"
+        label={t.name}
         type="text"
         value={values.name}
         required
@@ -67,23 +70,23 @@ export function DeckForm({
         onChange={(event) => onNameChange(event.target.value)}
       />
       <Select
-        label="Ngôn ngữ nghĩa"
+        label={t.meaningLanguage}
         value={values.meaningLanguage}
         required
         disabled={disabled}
         onChange={(event) => onMeaningLanguageChange(event.target.value as Deck['meaning_language'])}
       >
-        <option value="vi">Tiếng Việt</option>
-        <option value="en">English</option>
+        <option value="vi">{t.optionVietnamese}</option>
+        <option value="en">{t.optionEnglish}</option>
       </Select>
       <Textarea
-        label="Mô tả (không bắt buộc)"
+        label={t.description}
         value={values.description}
         disabled={disabled}
         onChange={(event) => onDescriptionChange(event.target.value)}
       />
       <RadioGroup
-        legend="Chế độ hiển thị"
+        legend={t.visibility}
         name="visibility"
         value={values.visibility}
         disabled={disabled}
@@ -92,18 +95,18 @@ export function DeckForm({
           {
             value: 'private',
             label: visibilityLabel('private'),
-            description: 'Chỉ mình bạn thấy deck này.',
+            description: t.privateHint,
           },
           {
             value: 'public',
             label: visibilityLabel('public'),
-            description: 'Người khác có thể xem trước và clone deck này.',
+            description: t.publicHint,
           },
         ]}
       />
       <div>
         <Input
-          label="Số từ học cùng lúc"
+          label={m().deck.poolSize}
           type="number"
           min={10}
           max={30}
@@ -111,35 +114,35 @@ export function DeckForm({
           required
           disabled={disabled}
           value={values.activePoolSize}
-          error={poolSizeValid ? undefined : 'Nhập số nguyên từ 10 đến 30.'}
+          error={poolSizeValid ? undefined : t.poolInvalid}
           onChange={(event) => onActivePoolSizeChange(Number(event.target.value))}
         />
         {showEditPoolHint ? (
           <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            Đổi số này không xóa từ đang học, chỉ ảnh hưởng số từ mới được thêm sau này.
+            {t.editPoolHint}
           </p>
         ) : null}
         <details className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          <summary>Số này hoạt động thế nào?</summary>
-          <p className="mt-1 break-words">{DECK_START_REVIEW_POOL_HINT}</p>
+          <summary>{t.howPool}</summary>
+          <p className="mt-1 break-words">{deckStartReviewPoolHint()}</p>
           <p className="mt-2">
-            Mỗi lần vào ôn deck, hệ thống thêm từ mới cho đủ số này. Từ có lịch ôn cách từ {NEW_WORD_SLOT_INTERVAL_DAYS} ngày trở lên nhường chỗ cho từ mới. Khi còn hơn {NEW_WORD_DUE_BACKLOG_LIMIT} từ đến hạn thì chưa thêm.
+            {t.howPoolBody(NEW_WORD_SLOT_INTERVAL_DAYS, NEW_WORD_DUE_BACKLOG_LIMIT)}
           </p>
         </details>
       </div>
       {values.newWordsPerDay === null ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p role="alert" className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-            Không tải được số từ mới mỗi ngày. Lưu deck lúc này không đổi số đó.
+            {t.newWordsUnreadable}
           </p>
           <Button type="button" variant="secondary" disabled={disabled} onClick={onReloadNewWords}>
-            Thử lại
+            {m().common.retry}
           </Button>
         </div>
       ) : (
         <div>
           <Select
-            label="Số từ mới mỗi ngày"
+            label={m().newWords.label}
             value={values.newWordsPerDay}
             disabled={disabled}
             onChange={(event) => onNewWordsPerDayChange(Number(event.target.value))}

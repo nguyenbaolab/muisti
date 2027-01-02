@@ -1,6 +1,7 @@
 import type { StudyLogDay, StudyLogEntry, StudyLogLabel, StudyLogUser } from '../types/database'
 import { foldedIncludes } from './foldSearch'
 import { isIsoDate } from './helsinkiDate'
+import { formatDate, m } from '../i18n'
 
 export type StudyLogTableItem = {
   id: string
@@ -73,7 +74,7 @@ export function canPracticeOwnDay(options: {
 
 /** Today keeps the original label; older days name the Helsinki date the page already shows. */
 export function studyLogPracticeButtonLabel(selectedDate: string, today: string): string {
-  return selectedDate === today ? 'Luyện từ hôm nay' : `Luyện từ ngày ${selectedDate}`
+  return selectedDate === today ? m().log.practiseToday : m().log.practiseDay(formatDate(selectedDate))
 }
 
 /**
@@ -116,9 +117,9 @@ export function studyLogUserLabel(
   user: Pick<StudyLogUser, 'user_id' | 'display_name'>,
   currentUserId: string,
 ): string {
-  if (user.user_id === currentUserId) return 'Me'
+  if (user.user_id === currentUserId) return m().log.me
   const name = user.display_name.trim()
-  return name || 'user'
+  return name || m().log.unnamed
 }
 
 /** Who studied a word in the all-users view. Never uses or shows a full email. */
@@ -127,9 +128,9 @@ export function studyLogLearnerLabel(
   currentUserId: string,
   users: Pick<StudyLogUser, 'user_id' | 'display_name'>[],
 ): string {
-  if (userId === currentUserId) return 'Me'
+  if (userId === currentUserId) return m().log.me
   const match = users.find((user) => user.user_id === userId)
-  return match ? studyLogUserLabel(match, currentUserId) : 'user'
+  return match ? studyLogUserLabel(match, currentUserId) : m().log.unnamed
 }
 
 export function entriesToVocabTableItems(
@@ -248,17 +249,16 @@ export function studyLogTableEmptyMessage(options: {
   label: StudyLogLabel | null
   filtersActive: boolean
 }): string {
-  if (options.unfilteredCount === 0) return 'Ngày này chưa có từ nào trong nhật ký.'
+  const t = m().log
+  if (options.unfilteredCount === 0) return t.emptyDay
   if (options.matchingCount === 0 || options.label === null) {
-    return 'Không có từ nào khớp với bộ lọc.'
+    return t.noneMatch
   }
-  const words = options.label === 'new' ? 'từ mới' : 'từ ôn lại'
-  return options.filtersActive
-    ? `Không có ${words} nào khớp với bộ lọc.`
-    : `Ngày này không có ${words}.`
+  if (options.label === 'new') return options.filtersActive ? t.noNewMatch : t.noNewThatDay
+  return options.filtersActive ? t.noReviewMatch : t.noReviewThatDay
 }
 
 /** The today-only button for new words. `count` is null while it is unknown. */
 export function newWordsPracticeButtonLabel(count: number | null): string {
-  return count === null ? 'Luyện từ mới hôm nay' : `Luyện từ mới hôm nay (${count})`
+  return m().log.practiseNew(count)
 }

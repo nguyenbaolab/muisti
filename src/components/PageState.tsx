@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
+import { m } from '../i18n'
 
 const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 
 /** Waiting for data. The bars hold some height so the page does not jump as much. */
-export function LoadingState({ label = 'Đang tải...' }: { label?: string }) {
+export function LoadingState({ label = m().common.loading }: { label?: string }) {
   const bar = 'h-4 rounded-base bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]'
   return (
     <div role="status" className="min-h-40">

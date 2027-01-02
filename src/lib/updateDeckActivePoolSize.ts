@@ -1,20 +1,28 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { activePoolSizeRangeMessage, isValidActivePoolSize } from './deckLimits'
+import { m } from '../i18n'
 
 export type DeckUpdateClient = Pick<SupabaseClient, 'from'>
-
-const SAVE_FAILED = 'Không lưu được thay đổi. Thử lại sau.'
 
 /**
  * Owner-only update of decks.active_pool_size.
  * Filters by owner_id on the client; RLS still rejects updates from anyone else.
  */
+/** `error` is read when shown, so it follows a language switch. */
+function failure(message: () => string): { error: string } {
+  return {
+    get error() {
+      return message()
+    },
+  }
+}
+
 export async function updateDeckActivePoolSize(
   client: DeckUpdateClient,
   args: { deckId: string; ownerId: string; activePoolSize: number },
 ): Promise<{ error: string | null }> {
   if (!isValidActivePoolSize(args.activePoolSize)) {
-    return { error: activePoolSizeRangeMessage() }
+    return failure(activePoolSizeRangeMessage)
   }
 
   const { data, error } = await client
@@ -27,11 +35,11 @@ export async function updateDeckActivePoolSize(
 
   if (error) {
     console.error(error)
-    return { error: SAVE_FAILED }
+    return failure(() => m().deck.saveFailed)
   }
 
   if (!data) {
-    return { error: SAVE_FAILED }
+    return failure(() => m().deck.saveFailed)
   }
 
   return { error: null }

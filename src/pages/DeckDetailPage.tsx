@@ -24,13 +24,16 @@ import { deleteVocabCards, vocabDeleteConfirmMessage } from '../lib/vocabCardDel
 import { updateVocabCard } from '../lib/vocabCardEdit'
 import { GRADUATED_INTERVAL_DAYS, isDeckGraduated, isGraduated } from '../lib/wordLevels'
 import type { Deck } from '../types/database'
+import type { VocabStatus } from '../components/VocabTable'
+import { formatNumber, getLang, m, useMessage } from '../i18n'
+import { LOCALES } from '../i18n/locale'
 
 /** A shorter list fits on a screen or two and needs no search box. */
 const SEARCH_FROM_WORDS = 10
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'error' | 'ready'
 type ActiveTab = 'words' | 'summary'
-type WordStatus = 'Chưa học' | 'Đang học' | 'Đã thuộc'
+type WordStatus = VocabStatus
 
 type VocabRow = {
   id: string
@@ -54,9 +57,9 @@ type WordRow = VocabRow & {
 }
 
 function wordStatus(intervalDays: number | undefined): WordStatus {
-  if (intervalDays === undefined) return 'Chưa học'
-  if (isGraduated(intervalDays)) return 'Đã thuộc'
-  return 'Đang học'
+  if (intervalDays === undefined) return 'notStarted'
+  if (isGraduated(intervalDays)) return 'mastered'
+  return 'learning'
 }
 
 function localIsoDateFromTimestamp(iso: string): string {
@@ -113,8 +116,8 @@ export function DeckDetailPage() {
   const { id } = useParams<{ id: string }>()
 
   const [status, setStatus] = useState<PageStatus>('loading')
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useMessage()
+  const [actionError, setActionError] = useMessage()
   const [deck, setDeck] = useState<Deck | null>(null)
   const [words, setWords] = useState<WordRow[]>([])
   const [progressRows, setProgressRows] = useState<ProgressRow[]>([])
@@ -123,12 +126,12 @@ export function DeckDetailPage() {
   const [resetting, setResetting] = useState(false)
   const [editingWordId, setEditingWordId] = useState<string | null>(null)
   const [savingWord, setSavingWord] = useState(false)
-  const [editError, setEditError] = useState<string | null>(null)
+  const [editError, setEditError] = useMessage()
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(new Set())
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [deleteNotice, setDeleteNotice] = useState('')
+  const [deleteError, setDeleteError] = useMessage()
+  const [deletedCount, setDeletedCount] = useState(0)
   const [query, setQuery] = useState('')
   const selectButtonRef = useRef<HTMLButtonElement>(null)
   const refocusSelectButtonRef = useRef(false)
@@ -189,7 +192,8 @@ export function DeckDetailPage() {
       if (cancelled) return
 
       if (vocabResult.error || progressResult.error) {
-        setLoadError(vocabResult.error?.message ?? progressResult.error?.message ?? 'Không tải được dữ liệu.')
+        const serverMessage = vocabResult.error?.message ?? progressResult.error?.message
+        setLoadError(() => serverMessage ?? m().common.loadFailed)
         setStatus('error')
         return
       }
@@ -205,7 +209,7 @@ export function DeckDetailPage() {
       setSelecting(false)
       setSelectedIds(new Set())
       setDeleteError(null)
-      setDeleteNotice('')
+      setDeletedCount(0)
       setQuery('')
       setStatus('ready')
     }
@@ -214,14 +218,12 @@ export function DeckDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, setLoadError, setActionError, setDeleteError])
 
   async function handleResetDeck() {
     if (!id || resetting || deletingIds.size > 0) return
 
-    const ok = window.confirm(
-      'Học lại từ đầu sẽ xóa toàn bộ tiến độ ôn tập của deck này (bao gồm số lần đã ôn). Từ vựng trong deck vẫn giữ nguyên. Không thể hoàn tác. Tiếp tục?',
-    )
+    const ok = window.confirm(m().detail.confirmReset)
     if (!ok) return
 
     setResetting(true)
@@ -231,7 +233,7 @@ export function DeckDetailPage() {
       data: { user },
     } = await supabase.auth.getUser()
     if (!user) {
-      setActionError('Không có phiên đăng nhập.')
+      setActionError(() => m().common.noSession)
       setResetting(false)
       return
     }
@@ -245,14 +247,15 @@ export function DeckDetailPage() {
       .in('vocab_item_id', vocabIds)
 
     if (deleteError) {
-      setActionError(deleteError.message || 'Không xóa được tiến độ. Thử lại sau.')
+      setActionError(() => deleteError.message || m().detail.resetFailed)
       setResetting(false)
       return
     }
 
     const progressResult = await fetchDeckProgress(user.id, id)
     if (progressResult.error) {
-      setActionError(progressResult.error.message || 'Đã xóa tiến độ nhưng không tải lại được dữ liệu.')
+      const serverMessage = progressResult.error.message
+      setActionError(() => serverMessage || m().detail.reloadFailed)
       setResetting(false)
       return
     }
@@ -298,7 +301,7 @@ export function DeckDetailPage() {
     }
 
     if (result.error || !result.fields) {
-      const message = result.error ?? 'Không lưu được thẻ. Thử lại sau.'
+      const message = () => result.error ?? m().card.saveFailed
       setEditError(message)
       if (result.fields) setActionError(message)
       setSavingWord(false)
@@ -332,9 +335,11 @@ export function DeckDetailPage() {
 
     setDeletingIds(new Set(vocabItemIds))
     setDeleteError(null)
-    setDeleteNotice('')
+    setDeletedCount(0)
 
-    const { deletedIds, error } = await deleteVocabCards(supabase, { deckId: id, vocabItemIds })
+    const result = await deleteVocabCards(supabase, { deckId: id, vocabItemIds })
+    const { deletedIds } = result
+    const failed = result.error !== null
 
     const deleted = new Set(deletedIds)
     setWords((prev) => prev.filter((word) => !deleted.has(word.id)))
@@ -342,7 +347,7 @@ export function DeckDetailPage() {
     // What could not be deleted stays selected, ready for another try.
     setSelectedIds((prev) => new Set([...prev].filter((wordId) => !deleted.has(wordId))))
     setDeletingIds(new Set())
-    setDeleteError(error)
+    setDeleteError(failed ? () => result.error! : null)
     // A word deleted from its edit form takes the form with it.
     if (editingWordId !== null && deleted.has(editingWordId)) {
       setEditingWordId(null)
@@ -350,8 +355,8 @@ export function DeckDetailPage() {
       refocusSelectButtonRef.current = true
     }
     if (deletedIds.length > 0) {
-      setDeleteNotice(`Đã xóa ${deletedIds.length} từ.`)
-      if (!error) {
+      setDeletedCount(deletedIds.length)
+      if (!failed) {
         setSelecting(false)
         refocusSelectButtonRef.current = true
       }
@@ -369,7 +374,7 @@ export function DeckDetailPage() {
       <div>
         <h1>Deck</h1>
         <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Không tìm thấy deck.
+          {m().common.deckNotFound}
         </p>
         <p className="mt-4">
           <Link to="/decks" className={backLinkBlockClassName}>
@@ -385,12 +390,12 @@ export function DeckDetailPage() {
       <div>
         <h1>Deck</h1>
         <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Bạn không có quyền xem trang này. Trang chi tiết chỉ dành cho chủ deck.
+          {m().detail.forbidden}
         </p>
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
           {id ? (
             <Link to={`/decks/${id}/preview`} className={backLinkBlockClassName}>
-              Xem trước deck
+              {m().common.previewDeck}
             </Link>
           ) : null}
           <Link to="/decks" className={backLinkBlockClassName}>
@@ -406,7 +411,7 @@ export function DeckDetailPage() {
       <div>
         <h1>Deck</h1>
         <p role="alert" className="text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-          {loadError ?? 'Không tải được dữ liệu.'}
+          {loadError ?? m().common.loadFailed}
         </p>
         <p className="mt-4">
           <Link to="/decks" className={backLinkBlockClassName}>
@@ -417,6 +422,7 @@ export function DeckDetailPage() {
     )
   }
 
+  const t = m().detail
   const today = todayLocalIsoDate()
   const totalWords = words.length
   const enrolledProgress = progressRows.length
@@ -444,7 +450,11 @@ export function DeckDetailPage() {
         notEnrolledCount,
       )
     : null
-  const startedLabel = new Date(deck.created_at).toLocaleDateString('vi-VN')
+  const startedLabel = new Date(deck.created_at).toLocaleDateString(LOCALES[getLang()], {
+    year: 'numeric',
+    month: getLang() === 'vi' ? 'numeric' : 'short',
+    day: 'numeric',
+  })
   const reviewedDates = new Set(
     progressRows
       .filter((p) => p.last_reviewed_at !== null)
@@ -466,12 +476,12 @@ export function DeckDetailPage() {
     : words
 
   const summaryStats: { label: string; value: number; success?: boolean }[] = [
-    { label: 'Tổng số từ', value: totalWords },
-    { label: 'Đã học', value: enrolledProgress },
-    { label: 'Chưa học', value: notEnrolledCount },
-    { label: 'Đã thuộc', value: graduatedCount, success: true },
-    { label: 'Đang học', value: activeCount },
-    { label: 'Đến hạn hôm nay', value: dueTodayCount },
+    { label: m().stats.totalWords, value: totalWords },
+    { label: m().stats.started, value: enrolledProgress },
+    { label: m().stats.notStarted, value: notEnrolledCount },
+    { label: m().stats.mastered, value: graduatedCount, success: true },
+    { label: m().stats.learning, value: activeCount },
+    { label: m().stats.dueToday, value: dueTodayCount },
   ]
 
   return (
@@ -491,18 +501,18 @@ export function DeckDetailPage() {
         actions={
           <>
             <Link to={`/review/${id}`} className={`${buttonPrimaryClassName} no-underline`}>
-              Bắt đầu ôn tập
+              {m().common.startReview}
             </Link>
             <Link to={`/practice/${id}`} className={`${buttonSecondaryClassName} no-underline`}>
-              Luyện tập
+              {t.practice}
             </Link>
             {showExtraPractice ? (
               <Link to={`/review/${id}/extra`} className={`${buttonSecondaryClassName} no-underline`}>
-                Ôn thêm (không tính vào lịch)
+                {t.extra}
               </Link>
             ) : null}
             <Link to={`/decks/${id}/edit`} className={`${buttonSecondaryClassName} no-underline`}>
-              Sửa
+              {m().common.edit}
             </Link>
             {deckGraduated ? (
               <Button
@@ -512,7 +522,7 @@ export function DeckDetailPage() {
                 disabled={resetting || deleting}
                 onClick={() => void handleResetDeck()}
               >
-                {resetting ? 'Đang xóa tiến độ…' : 'Học lại từ đầu'}
+                {resetting ? t.resetting : t.reset}
               </Button>
             ) : null}
           </>
@@ -525,28 +535,26 @@ export function DeckDetailPage() {
       ) : null}
       {showExtraPractice ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Bạn đã ôn xong bài hôm nay.
+          {t.doneToday}
         </p>
       ) : null}
       <details className="mt-1 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        <summary>Ôn tập hoạt động thế nào?</summary>
+        <summary>{t.howReview}</summary>
         <p className="mt-1">
-          Bắt đầu ôn tập sẽ ôn các từ đến hạn (tối đa {DECK_SESSION_LIMIT} từ mỗi phiên) và thêm từ mới khi còn chỗ (sau đợt đầu, tối đa{' '}
-          {newWordInfo ? `${newWordInfo.daily.today} từ hôm nay` : 'bằng số từ mới mỗi ngày của deck'}).
+          {t.howReviewBody(DECK_SESSION_LIMIT, newWordInfo ? newWordInfo.daily.today : null)}
         </p>
         {showExtraPractice ? (
           <p className="mt-2">
-            "Ôn thêm" cho bạn luyện các từ đang học sắp đến hạn. Kết quả chỉ để luyện tập, không thay đổi
-            lịch ôn và không làm từ tốt nghiệp sớm hơn.
+            {t.howExtra}
           </p>
         ) : null}
         <p className="mt-2">
-          Chưa học: chưa bắt đầu. Đang học: đang ôn. Đã thuộc: lần ôn tiếp theo cách từ {GRADUATED_INTERVAL_DAYS} ngày trở lên. Nếu quên thì từ quay về học.
+          {t.howStatuses(GRADUATED_INTERVAL_DAYS)}
         </p>
       </details>
       {deckGraduated ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Chúc mừng! Bạn đã tốt nghiệp toàn bộ deck này. Mọi từ đều đã thuộc.
+          {t.graduated}
         </p>
       ) : null}
       {actionError ? (
@@ -557,13 +565,13 @@ export function DeckDetailPage() {
 
       <Tabs
         idPrefix="deck-detail"
-        ariaLabel="Nội dung deck"
+        ariaLabel={t.tabsLabel}
         value={activeTab}
         onChange={setActiveTab}
         className="mt-6"
         tabs={[
-          { id: 'words', label: 'Từ vựng' },
-          { id: 'summary', label: 'Tổng kết' },
+          { id: 'words', label: t.tabWords },
+          { id: 'summary', label: t.tabSummary },
         ]}
       />
 
@@ -571,7 +579,7 @@ export function DeckDetailPage() {
         {activeTab === 'words' ? (
           <>
             <p className="sr-only" role="status">
-              {deleteNotice}
+              {deletedCount > 0 ? t.deleted(deletedCount) : ''}
             </p>
             {words.length > 0 ? (
               // Stays in view in a long deck while there is a selection or an error to act on.
@@ -605,11 +613,11 @@ export function DeckDetailPage() {
                       disabled={busy}
                       onClick={() => {
                         setDeleteError(null)
-                        setDeleteNotice('')
+                        setDeletedCount(0)
                         setSelecting(true)
                       }}
                     >
-                      Chọn để xóa
+                      {t.selectToDelete}
                     </Button>
                   </div>
                 )}
@@ -623,57 +631,57 @@ export function DeckDetailPage() {
             {searchable ? (
               <div className="mb-3">
                 <Input
-                  label="Tìm từ hoặc nghĩa"
+                  label={m().common.searchLabel}
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   autoComplete="off"
                 />
                 <p className="sr-only" aria-live="polite">
-                  {needle ? `${shownWords.length} từ khớp` : ''}
+                  {needle ? t.matches(shownWords.length) : ''}
                 </p>
               </div>
             ) : null}
             {words.length > 0 && shownWords.length === 0 ? (
-              <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">Không có từ nào khớp.</p>
+              <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">{t.noMatches}</p>
             ) : null}
             {words.length === 0 ? (
               <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Deck này chưa có từ vựng.
+                {t.noVocab}
               </p>
             ) : (
               <table
                 className={`w-full table-fixed border-collapse text-left ${shownWords.length === 0 ? 'hidden' : ''}`}
               >
-                <caption className="sr-only">{`Danh sách từ vựng của deck ${deck.name}`}</caption>
+                <caption className="sr-only">{m().common.vocabCaption(deck.name)}</caption>
                 <thead>
                   <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
                     {selecting ? (
                       <th scope="col" className="w-9 py-2">
-                        <span className="sr-only">Chọn</span>
+                        <span className="sr-only">{t.select}</span>
                       </th>
                     ) : null}
                     <th
                       scope="col"
                       className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
                     >
-                      Tiếng Phần Lan
+                      {m().common.finnish}
                     </th>
                     <th
                       scope="col"
                       className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
                     >
-                      Nghĩa
+                      {m().common.meaning}
                     </th>
                     <th
                       scope="col"
                       className="hidden py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:table-cell dark:text-[var(--color-text-muted-dark)]"
                     >
-                      Trạng thái
+                      {m().common.status}
                     </th>
                     {selecting ? null : (
                       <th scope="col" className="w-[4rem] py-2 text-right text-xs font-normal">
-                        <span className="sr-only">Sửa thẻ</span>
+                        <span className="sr-only">{t.editCard}</span>
                       </th>
                     )}
                   </tr>
@@ -729,18 +737,18 @@ export function DeckDetailPage() {
                         : 'mt-1 text-xl text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
                     }
                   >
-                    {stat.value}
+                    {formatNumber(stat.value)}
                   </p>
                 </div>
               ))}
             </div>
             <details className="mt-8 border-t border-[var(--color-border)] pt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)] dark:border-[var(--color-border-dark)]">
-              <summary>Cách tính các số này</summary>
+              <summary>{t.howStats}</summary>
               <div className="mt-1 space-y-1">
-                <p>Đã học gồm cả Đã thuộc. Đến hạn hôm nay gồm cả từ đã quá hạn.</p>
-                <p>Bắt đầu học từ: {startedLabel} (ước lượng theo ngày tạo deck)</p>
-                <p>Số ngày đã ôn (ước lượng): {estimatedDaysStudied} ngày</p>
-                <p>Số liệu ước lượng dựa trên lần ôn gần nhất của mỗi từ, có thể thấp hơn thực tế.</p>
+                <p>{t.statsNote}</p>
+                <p>{t.startedFrom(startedLabel)}</p>
+                <p>{t.daysStudied(estimatedDaysStudied)}</p>
+                <p>{t.estimateNote}</p>
               </div>
             </details>
           </>

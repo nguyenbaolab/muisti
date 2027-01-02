@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Button } from './Button'
 import { Input } from './Input'
 import type { VocabStatus } from './VocabTable'
+import { m } from '../i18n'
 
 export type VocabCardRowItem = {
   id: string
@@ -31,10 +32,10 @@ type VocabCardRowProps = {
 }
 
 function statusClassName(status: VocabStatus): string {
-  if (status === 'Đã thuộc') {
+  if (status === 'mastered') {
     return 'text-[var(--color-success)] dark:text-[var(--color-success-dark)]'
   }
-  if (status === 'Đang học') {
+  if (status === 'learning') {
     return 'text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]'
   }
   return 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
@@ -114,14 +115,14 @@ export function VocabCardRow({
           <form className="min-w-0 space-y-3" onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
             <Input
               ref={wordInputRef}
-              label="Tiếng Phần Lan"
+              label={m().common.finnish}
               value={draftWord}
               onChange={(event) => setDraftWord(event.target.value)}
               readOnly={saving}
               autoComplete="off"
             />
             <Input
-              label="Nghĩa"
+              label={m().common.meaning}
               value={draftMeaning}
               onChange={(event) => setDraftMeaning(event.target.value)}
               readOnly={saving}
@@ -134,10 +135,10 @@ export function VocabCardRow({
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" variant="primary" loading={saving} disabled={saving}>
-                {saving ? 'Đang lưu…' : 'Lưu'}
+                {saving ? m().common.saving : m().common.save}
               </Button>
               <Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>
-                Hủy
+                {m().common.cancel}
               </Button>
               {/* Delete sits in the edit form, away from the buttons of every row. */}
               <Button
@@ -146,10 +147,10 @@ export function VocabCardRow({
                 className="ml-auto text-[var(--color-danger)]! dark:text-[var(--color-danger-dark)]!"
                 loading={deleting}
                 disabled={deleteLocked}
-                aria-label={`Xóa từ ${item.finnish_word}`}
+                aria-label={m().card.deleteWordNamed(item.finnish_word)}
                 onClick={onDelete}
               >
-                {deleting ? 'Đang xóa…' : 'Xóa từ'}
+                {deleting ? m().common.deleting : m().card.deleteWord}
               </Button>
             </div>
           </form>
@@ -169,7 +170,7 @@ export function VocabCardRow({
             id={checkboxId}
             type="checkbox"
             className="block size-5 accent-[var(--color-accent)] dark:accent-[var(--color-accent-dark)]"
-            aria-label={`Chọn từ ${item.finnish_word}`}
+            aria-label={m().card.selectWordNamed(item.finnish_word)}
             checked={selected}
             disabled={deleteLocked}
             onChange={onToggleSelected}
@@ -186,7 +187,7 @@ export function VocabCardRow({
         )}
         {showStatus && item.status ? (
           <span className={`mt-0.5 block text-xs sm:hidden ${statusClassName(item.status)}`}>
-            {item.status}
+            {m().detail[item.status]}
           </span>
         ) : null}
       </td>
@@ -195,7 +196,7 @@ export function VocabCardRow({
       </td>
       {showStatus && item.status ? (
         <td className={`hidden py-3 pr-3 text-sm sm:table-cell ${statusClassName(item.status)}`}>
-          {item.status}
+          {m().detail[item.status]}
         </td>
       ) : showStatus ? (
         <td className="hidden py-3 pr-3 sm:table-cell" />
@@ -208,10 +209,10 @@ export function VocabCardRow({
             variant="secondary"
             className="px-2.5!"
             disabled={editLocked}
-            aria-label={`Sửa thẻ ${item.finnish_word}`}
+            aria-label={m().card.editCardNamed(item.finnish_word)}
             onClick={handleStartEdit}
           >
-            Sửa
+            {m().common.edit}
           </Button>
         </td>
       )}

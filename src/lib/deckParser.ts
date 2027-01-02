@@ -1,3 +1,5 @@
+import { m } from '../i18n'
+
 export interface ValidLine {
   lineNumber: number
   finnishWord: string
@@ -11,6 +13,17 @@ export interface ParseError {
 }
 
 const MAX_NON_BLANK_LINES = 500
+
+/** `reason` is read when shown, so the list follows a language switch. */
+function parseError(lineNumber: number | null, rawLine: string, reason: () => string): ParseError {
+  return {
+    lineNumber,
+    rawLine,
+    get reason() {
+      return reason()
+    },
+  }
+}
 
 export function parseDeckFile(content: string): { validLines: ValidLine[]; errors: ParseError[] } {
   const text = content.replace(/^\uFEFF/, '')
@@ -27,11 +40,7 @@ export function parseDeckFile(content: string): { validLines: ValidLine[]; error
     return {
       validLines: [],
       errors: [
-        {
-          lineNumber: null,
-          rawLine: '',
-          reason: `File có ${nonBlankCount} dòng, tối đa ${MAX_NON_BLANK_LINES} dòng`,
-        },
+        parseError(null, '', () => m().parse.tooManyLines(nonBlankCount, MAX_NON_BLANK_LINES)),
       ],
     }
   }
@@ -50,11 +59,7 @@ export function parseDeckFile(content: string): { validLines: ValidLine[]; error
 
     const sep = rawLine.indexOf(';')
     if (sep === -1) {
-      errors.push({
-        lineNumber,
-        rawLine,
-        reason: 'Thiếu dấu ; giữa từ và nghĩa. Dạng đúng: từ;nghĩa',
-      })
+      errors.push(parseError(lineNumber, rawLine, () => m().parse.noSeparator))
       continue
     }
 
@@ -62,23 +67,19 @@ export function parseDeckFile(content: string): { validLines: ValidLine[]; error
     const translation = rawLine.slice(sep + 1).trim()
 
     if (!finnishWord) {
-      errors.push({ lineNumber, rawLine, reason: 'Thiếu từ tiếng Phần Lan trước dấu ;' })
+      errors.push(parseError(lineNumber, rawLine, () => m().parse.noWord))
       continue
     }
 
     if (!translation) {
-      errors.push({ lineNumber, rawLine, reason: 'Thiếu nghĩa sau dấu ;' })
+      errors.push(parseError(lineNumber, rawLine, () => m().parse.noMeaning))
       continue
     }
 
     const key = finnishWord.toLowerCase()
     const firstLine = seen.get(key)
     if (firstLine !== undefined) {
-      errors.push({
-        lineNumber,
-        rawLine,
-        reason: `Từ «${finnishWord}» đã có ở dòng ${firstLine}`,
-      })
+      errors.push(parseError(lineNumber, rawLine, () => m().parse.duplicate(finnishWord, firstLine)))
       continue
     }
 

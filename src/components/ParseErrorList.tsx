@@ -1,4 +1,5 @@
 import type { ParseError } from '../lib/deckParser'
+import { m } from '../i18n'
 
 type ParseErrorListProps = {
   errors: ParseError[]
@@ -19,7 +20,7 @@ export function ParseErrorList({ errors, maxVisible }: ParseErrorListProps) {
             className="border-b border-[var(--color-border)] py-3 last:border-b-0 dark:border-[var(--color-border-dark)]"
           >
             <p className="text-sm text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-              Dòng {err.lineNumber ?? '—'} ·{' '}
+              {m().parse.line} {err.lineNumber ?? '—'} ·{' '}
               <span className="text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">{err.reason}</span>
             </p>
             <p className="mt-2 break-words font-mono text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
@@ -29,26 +30,26 @@ export function ParseErrorList({ errors, maxVisible }: ParseErrorListProps) {
         ))}
       </ul>
       <table className="hidden w-full border-collapse text-left sm:table">
-        <caption className="sr-only">Các dòng lỗi trong file từ vựng</caption>
+        <caption className="sr-only">{m().parse.caption}</caption>
         <thead>
           <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
             <th
               scope="col"
               className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
             >
-              Dòng
+              {m().parse.line}
             </th>
             <th
               scope="col"
               className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
             >
-              Nội dung gốc
+              {m().parse.raw}
             </th>
             <th
               scope="col"
               className="py-2 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
             >
-              Lý do
+              {m().parse.reason}
             </th>
           </tr>
         </thead>
@@ -73,7 +74,7 @@ export function ParseErrorList({ errors, maxVisible }: ParseErrorListProps) {
       </table>
       {hiddenCount > 0 ? (
         <p className="mt-3 text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Còn {hiddenCount} lỗi khác. Sửa các lỗi trên rồi chọn lại file để xem tiếp.
+          {m().parse.more(hiddenCount)}
         </p>
       ) : null}
     </>

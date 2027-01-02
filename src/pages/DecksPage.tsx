@@ -6,7 +6,7 @@ import { DailyNewWordsControl } from '../components/DailyNewWordsControl'
 import { OwnedDeckPoolSizeControl } from '../components/OwnedDeckPoolSizeControl'
 import { LoadingState } from '../components/PageState'
 import { TabPanel, Tabs } from '../components/Tabs'
-import { DECK_START_REVIEW_POOL_HINT } from '../lib/deckLimits'
+import { deckStartReviewPoolHint } from '../lib/deckLimits'
 import {
   DEFAULT_DAILY_NEW_WORDS,
   loadDailyNewWords,
@@ -15,12 +15,24 @@ import {
 import { languageLabel, sharerNameFromEmail, visibilityLabel } from '../lib/deckLabels'
 import { supabase } from '../lib/supabase'
 import type { Deck, Profile } from '../types/database'
+import { NEW_WORDS_PER_DAY_DEFAULT } from '../lib/newWords'
+import { m, useMessage } from '../i18n'
 
 type DeckListRow = Deck & {
   vocab_items: { count: number }[] | null
 }
 
 type DeckTab = 'mine' | 'public'
+
+/** Passed by the pages that send someone here after changing a deck. */
+export type DecksLocationState = {
+  created?: string
+  updated?: string
+  cloned?: string
+  /** The new deck's number of new words per day could not be saved. */
+  newWordsNotSaved?: boolean
+  warningDeckId?: string
+}
 
 function vocabCount(deck: DeckListRow): number {
   return deck.vocab_items?.[0]?.count ?? 0
@@ -32,11 +44,26 @@ function isOwned(deck: DeckListRow, userId: string | null): boolean {
 
 export function DecksPage() {
   const location = useLocation()
+  // The state names what happened, not the sentence, so the banner follows a language switch.
   const {
-    success: successMessage,
-    warning: warningMessage,
+    created,
+    updated,
+    cloned,
+    newWordsNotSaved,
     warningDeckId,
-  } = (location.state as { success?: string; warning?: string; warningDeckId?: string } | null) ?? {}
+  } = (location.state as DecksLocationState | null) ?? {}
+  const successMessage =
+    created !== undefined
+      ? m().decks.created(created)
+      : updated !== undefined
+        ? m().decks.updated(updated)
+        : cloned !== undefined
+          ? m().decks.cloned(cloned)
+          : null
+  const warningMessage =
+    created !== undefined && newWordsNotSaved
+      ? m().decks.createdWithoutNewWords(created, NEW_WORDS_PER_DAY_DEFAULT)
+      : null
 
   const [userId, setUserId] = useState<string | null>(null)
   const [decks, setDecks] = useState<DeckListRow[]>([])
@@ -45,7 +72,7 @@ export function DecksPage() {
   const [dailyNewWords, setDailyNewWords] = useState<Map<string, DailyNewWords> | null>(null)
   const [dailyNewWordsFailed, setDailyNewWordsFailed] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DeckTab>(() => {
     const tab = new URLSearchParams(location.search).get('tab')
@@ -64,7 +91,7 @@ export function DecksPage() {
       } = await supabase.auth.getUser()
       if (!user) {
         if (!cancelled) {
-          setError('Không có phiên đăng nhập.')
+          setError(() => m().common.noSession)
           setUserId(null)
           setDecks([])
           setEmailByOwnerId(new Map())
@@ -88,7 +115,7 @@ export function DecksPage() {
       if (cancelled) return
 
       if (fetchError) {
-        setError(fetchError.message)
+        setError(() => fetchError.message)
         setDecks([])
         setEmailByOwnerId(new Map())
         setLoading(false)
@@ -126,12 +153,10 @@ export function DecksPage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setError])
 
   async function handleDelete(deck: DeckListRow) {
-    const ok = window.confirm(
-      'Xóa deck sẽ xóa luôn toàn bộ từ vựng và tiến độ ôn tập. Không thể hoàn tác. Tiếp tục?',
-    )
+    const ok = window.confirm(m().decks.confirmDelete)
     if (!ok) return
 
     setDeletingId(deck.id)
@@ -141,7 +166,7 @@ export function DecksPage() {
     setDeletingId(null)
 
     if (deleteError) {
-      setError(deleteError.message)
+      setError(() => deleteError.message)
       return
     }
 
@@ -166,39 +191,41 @@ export function DecksPage() {
   const textActionClass = `${textActionBase} hover:text-[var(--color-text)] dark:hover:text-[var(--color-text-dark)]`
   const deleteActionClass = `${textActionBase} hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-[var(--color-danger-dark)]`
 
+  const t = m().decks
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="mb-0">Decks</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/practice-file" className={`${buttonSuccessClassName} no-underline`}>
-            Luyện file tự do
+            {t.filePractice}
           </Link>
           <Link to="/decks/new" className={`${buttonPrimaryClassName} no-underline`}>
-            Tạo deck mới
+            {m().common.createDeck}
           </Link>
         </div>
       </div>
       <details className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        <summary>Cách học</summary>
+        <summary>{t.howTitle}</summary>
         <p className="mt-1">
-          Mỗi ngày vào một hoặc vài deck để học từ mới và ôn bài, sau đó vào Ôn tập để ôn thêm một lượt.
+          {t.howDaily}
         </p>
         <p className="mt-2">
-          Hoặc dùng &quot;Luyện file tự do&quot; để upload file từ vựng và luyện nhanh, không lưu vào deck.
+          {t.howFile}
         </p>
-        <p className="mt-2 break-words">{DECK_START_REVIEW_POOL_HINT}</p>
+        <p className="mt-2 break-words">{deckStartReviewPoolHint()}</p>
       </details>
 
       <Tabs
         idPrefix="decks"
-        ariaLabel="Loại deck"
+        ariaLabel={t.tabsLabel}
         value={activeTab}
         onChange={setActiveTab}
         className="mt-6"
         tabs={[
-          { id: 'mine', label: 'Cá nhân', count: loading ? undefined : mineCount },
-          { id: 'public', label: 'Public', count: loading ? undefined : publicCount },
+          { id: 'mine', label: t.mine, count: loading ? undefined : mineCount },
+          { id: 'public', label: t.public, count: loading ? undefined : publicCount },
         ]}
       />
 
@@ -222,7 +249,7 @@ export function DecksPage() {
       ) : null}
       {dailyNewWordsFailed ? (
         <p role="alert" className="mt-4 text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-          Không tải được số từ mới mỗi ngày. Tải lại trang để thử lại.
+          {t.newWordsLoadFailed}
         </p>
       ) : null}
 
@@ -233,7 +260,7 @@ export function DecksPage() {
           <>
             {activeTab === 'public' ? (
               <p className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Deck công khai của người khác. Bấm vào để xem trước, rồi clone về để học.
+                {t.publicNote}
               </p>
             ) : null}
             {visibleDecks.length === 0 ? (
@@ -242,17 +269,17 @@ export function DecksPage() {
           >
             {activeTab === 'mine' ? (
               <>
-                Bạn chưa có deck nào.{' '}
+                {t.noneMine}{' '}
                 <Link
                   to="/decks/new"
                   className="text-[var(--color-accent)] underline decoration-1 underline-offset-2 hover:text-[var(--color-accent-hover)] dark:text-[var(--color-accent-dark)]"
                 >
-                  Tạo deck mới
+                  {m().common.createDeck}
                 </Link>{' '}
-                để bắt đầu.
+                {t.noneMineSuffix}
               </>
             ) : (
-              'Chưa có deck công khai nào.'
+              t.nonePublic
             )}
           </p>
             ) : (
@@ -260,8 +287,8 @@ export function DecksPage() {
             {visibleDecks.map((deck) => {
               const owned = isOwned(deck, userId)
               const meta = owned
-                ? `Nghĩa: ${languageLabel(deck.meaning_language)} · ${visibilityLabel(deck.visibility)}`
-                : `Nghĩa: ${languageLabel(deck.meaning_language)} · Chia sẻ bởi ${sharerNameFromEmail(emailByOwnerId.get(deck.owner_id))}`
+                ? `${m().deck.meaningIn(languageLabel(deck.meaning_language))} · ${visibilityLabel(deck.visibility)}`
+                : `${m().deck.meaningIn(languageLabel(deck.meaning_language))} · ${m().deck.sharedBy(sharerNameFromEmail(emailByOwnerId.get(deck.owner_id)))}`
 
               return (
                 <li
@@ -286,8 +313,8 @@ export function DecksPage() {
                       open={warningMessage && warningDeckId === deck.id ? true : undefined}
                     >
                       <summary className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                        {vocabCount(deck)} từ · Tùy chọn
-                        <span className="sr-only"> cho deck {deck.name}</span>
+                        {m().common.words(vocabCount(deck))} · {t.options}
+                        <span className="sr-only">{t.optionsFor(deck.name)}</span>
                       </summary>
                       <div className="flex min-w-0 flex-col items-start gap-3 pt-2">
                         <OwnedDeckPoolSizeControl
@@ -318,25 +345,25 @@ export function DecksPage() {
                         <div className="flex w-full items-center justify-between gap-3">
                           <Link
                             to={`/decks/${deck.id}/edit`}
-                            aria-label={`Sửa deck ${deck.name}`}
+                            aria-label={t.editDeckNamed(deck.name)}
                             className={textActionClass}
                           >
-                            Sửa deck
+                            {t.editDeck}
                           </Link>
                           <button
                             type="button"
-                            aria-label={`Xóa deck ${deck.name}`}
+                            aria-label={t.deleteDeckNamed(deck.name)}
                             disabled={deletingId === deck.id}
                             onClick={() => void handleDelete(deck)}
                             className={deleteActionClass}
                           >
-                            {deletingId === deck.id ? 'Đang xóa…' : 'Xóa deck'}
+                            {deletingId === deck.id ? m().common.deleting : t.deleteDeck}
                           </button>
                         </div>
                       </div>
                     </details>
                   ) : (
-                    <span className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">{vocabCount(deck)} từ</span>
+                    <span className="text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">{m().common.words(vocabCount(deck))}</span>
                   )}
                 </li>
               )

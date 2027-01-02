@@ -150,7 +150,7 @@ describe('new words a day in the deck forms', () => {
     const listState = () => {
       const list = host.querySelector('#list')
       assert.ok(list, `still on the form: ${text()}`)
-      return JSON.parse(list.textContent!) as { success: string; warning?: string; warningDeckId?: string }
+      return JSON.parse(list.textContent!) as { created: string; newWordsNotSaved?: boolean; warningDeckId?: string }
     }
     /** The select whose label is «Số từ mới mỗi ngày». */
     const select = () => {
@@ -211,7 +211,7 @@ describe('new words a day in the deck forms', () => {
       await page.fillNewDeck()
       await page.press('Lưu deck')
       assert.deepEqual(upserts, [])
-      assert.equal(page.listState().warning, undefined)
+      assert.equal(page.listState().newWordsNotSaved, false)
     })
 
     for (const words of [1, 20]) {
@@ -221,7 +221,7 @@ describe('new words a day in the deck forms', () => {
         await page.choose(words)
         await page.press('Lưu deck')
         assert.deepEqual(upserts, [{ user_id: ME, deck_id: 'd9', words_per_day: words }])
-        assert.equal(page.listState().warning, undefined)
+        assert.equal(page.listState().newWordsNotSaved, false)
       })
     }
 
@@ -232,8 +232,8 @@ describe('new words a day in the deck forms', () => {
       await page.fillNewDeck()
       await page.choose(12)
       await page.press('Lưu deck')
-      assert.match(page.listState().success, /Đã tạo deck «Ruoka»/)
-      assert.match(page.listState().warning!, /không lưu được số từ mới mỗi ngày \(đang là 7\)/)
+      assert.equal(page.listState().created, 'Ruoka')
+      assert.equal(page.listState().newWordsNotSaved, true)
       assert.equal(page.listState().warningDeckId, 'd9')
       assert.deepEqual(inserts, ['decks', 'vocab_items'])
     })

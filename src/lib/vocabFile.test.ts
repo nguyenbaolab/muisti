@@ -6,9 +6,9 @@ import {
   firstVocabFile,
   isAcceptedVocabFile,
   isAcceptedVocabFileName,
-  VOCAB_FILE_TYPE_ERROR,
   vocabFileTypeError,
 } from './vocabFile.ts'
+import { vi } from '../i18n/vi'
 
 describe('isAcceptedVocabFileName', () => {
   it('accepts .txt and .csv regardless of case', () => {
@@ -34,7 +34,7 @@ describe('isAcceptedVocabFile', () => {
 
   it('rejects a wrong extension even if MIME looks like text', () => {
     assert.equal(isAcceptedVocabFile({ name: 'notes.pdf', type: 'text/plain' }), false)
-    assert.equal(vocabFileTypeError({ name: 'notes.pdf', type: 'text/plain' }), VOCAB_FILE_TYPE_ERROR)
+    assert.equal(vocabFileTypeError({ name: 'notes.pdf', type: 'text/plain' }), vi.file.wrongType)
   })
 
   it('falls back to MIME only when the name has no extension', () => {

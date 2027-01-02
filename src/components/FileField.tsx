@@ -12,6 +12,7 @@ import {
   firstVocabFile,
   vocabFileTypeError,
 } from '../lib/vocabFile'
+import { m, useMessage } from '../i18n'
 
 type FileFieldProps = {
   label: string
@@ -40,7 +41,7 @@ export function FileField({
   const inputRef = useRef<HTMLInputElement>(null)
   const dragDepthRef = useRef(0)
   const [dragging, setDragging] = useState(false)
-  const [typeError, setTypeError] = useState<string | null>(null)
+  const [typeError, setTypeError] = useMessage()
 
   const shownError = typeError ?? error
 
@@ -62,9 +63,8 @@ export function FileField({
 
   function takeFile(file: File | null) {
     if (!file || disabled) return
-    const rejectReason = vocabFileTypeError(file)
-    if (rejectReason) {
-      setTypeError(rejectReason)
+    if (vocabFileTypeError(file)) {
+      setTypeError(() => vocabFileTypeError(file)!)
       return
     }
     setTypeError(null)
@@ -137,17 +137,17 @@ export function FileField({
             className={`${buttonSecondaryClassName} disabled:cursor-not-allowed disabled:opacity-50`}
             onClick={() => inputRef.current?.click()}
           >
-            {fileName ? 'Đổi file' : 'Chọn file'}
+            {fileName ? m().file.change : m().file.choose}
           </button>
           <span className="min-w-0 truncate text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            {fileName ?? 'Chưa chọn file'}
+            {fileName ?? m().file.none}
           </span>
         </div>
         <p
           id={dropHintId}
           className="mt-2 text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
         >
-          {dragging ? 'Thả file vào đây.' : 'Kéo thả file .txt hoặc .csv vào đây.'}
+          {dragging ? m().file.dropNow : m().file.dropHint}
         </p>
       </div>
       <input

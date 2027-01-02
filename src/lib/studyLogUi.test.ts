@@ -109,7 +109,7 @@ describe('practice log-day button', () => {
 
   it('shows for an older day that has own words, and names that date', () => {
     assert.equal(canPracticeOwnDay({ ...base, selectedDate: '2026-12-18' }), true)
-    assert.equal(studyLogPracticeButtonLabel('2026-12-18', TODAY), 'Luyện từ ngày 2026-12-18')
+    assert.equal(studyLogPracticeButtonLabel('2026-12-18', TODAY), 'Luyện từ ngày 18/12/2026')
   })
 
   it('hides when the selected day has none of the caller\'s words, including future dates', () => {
@@ -358,7 +358,7 @@ describe('file practice preset from the study log', () => {
     assert.notEqual(filePracticePresetKey(dayA), filePracticePresetKey(dayB))
     assert.equal(
       filePracticeLogCaption('2026-12-18', TODAY, 1),
-      'Từ ngày 2026-12-18 — 1 từ. Không ghi database.',
+      'Từ ngày 18/12/2026 — 1 từ. Không ghi database.',
     )
     assert.equal(filePracticeLogCaption(TODAY, TODAY, 2), 'Từ hôm nay — 2 từ. Không ghi database.')
   })
@@ -375,7 +375,7 @@ describe('file practice preset from the study log', () => {
     )
     assert.equal(
       filePracticeLogCaption('2026-12-18', TODAY, 2, true),
-      'Từ mới ngày 2026-12-18 — 2 từ. Không ghi database.',
+      'Từ mới ngày 18/12/2026 — 2 từ. Không ghi database.',
     )
   })
 })
@@ -595,8 +595,8 @@ describe('study log UI wiring', () => {
     const source = read('../pages/StudyLogPage.tsx')
     assert.match(source, /filterStudyLogEntries/)
     assert.match(source, /defaultStudyLogTableFilters/)
-    assert.match(source, /Bỏ lọc/)
-    assert.match(source, /Tìm từ hoặc nghĩa/)
+    assert.match(source, /t\.clear/)
+    assert.match(source, /common\.searchLabel/)
     assert.match(source, /ownWordCountForDate\(ownDays, selectedDate\)/)
     assert.match(source, /listOwnPracticeLines\(requestDate\)/)
     assert.match(source, /isCurrentPracticeRequest/)

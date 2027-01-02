@@ -13,6 +13,8 @@ import {
 } from '../lib/dailyNewWords'
 import { supabase } from '../lib/supabase'
 import type { Deck } from '../types/database'
+import type { DecksLocationState } from './DecksPage'
+import { m, useMessage } from '../i18n'
 
 type PageStatus = 'loading' | 'notfound' | 'forbidden' | 'ready'
 
@@ -31,7 +33,7 @@ export function EditDeckPage() {
   const navigate = useNavigate()
 
   const [status, setStatus] = useState<PageStatus>('loading')
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useMessage()
   const [userId, setUserId] = useState<string | null>(null)
 
   const [name, setName] = useState('')
@@ -42,7 +44,7 @@ export function EditDeckPage() {
   const [savedNewWords, setSavedNewWords] = useState<DailyNewWords | null>(null)
   const [newWordsPerDay, setNewWordsPerDay] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useMessage()
 
   const poolSizeValid =
     Number.isInteger(activePoolSize) && activePoolSize >= 10 && activePoolSize <= 30
@@ -63,7 +65,7 @@ export function EditDeckPage() {
       } = await supabase.auth.getUser()
       if (!user) {
         if (!cancelled) {
-          setLoadError('Không có phiên đăng nhập.')
+          setLoadError(() => m().common.noSession)
           setStatus('notfound')
         }
         return
@@ -102,7 +104,7 @@ export function EditDeckPage() {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, setLoadError])
 
   async function reloadNewWords() {
     if (!id) return
@@ -134,7 +136,7 @@ export function EditDeckPage() {
 
     if (error) {
       console.error(error)
-      setSaveError('Không lưu được thay đổi. Thử lại sau.')
+      setSaveError(() => m().deck.saveFailed)
       setSaving(false)
       return
     }
@@ -147,15 +149,17 @@ export function EditDeckPage() {
         words: newWordsPerDay,
       })
       if (result.error !== null) {
-        setSaveError(
-          `Đã lưu các thay đổi khác của deck, nhưng không lưu được số từ mới mỗi ngày (vẫn là ${savedNewWords.next}). Bấm Lưu để thử lại.`,
-        )
+        const current = savedNewWords.next
+        setSaveError(() => m().editDeck.newWordsNotSaved(current))
         setSaving(false)
         return
       }
     }
 
-    navigate('/decks', { replace: true, state: { success: `Đã cập nhật deck «${trimmedName}».` } })
+    navigate('/decks', {
+      replace: true,
+      state: { updated: trimmedName } satisfies DecksLocationState,
+    })
   }
 
   // Shown while tomorrow's number differs from today's, counting a choice not saved yet.
@@ -179,9 +183,9 @@ export function EditDeckPage() {
             ← Decks
           </Link>
         </p>
-        <h1>Sửa deck</h1>
+        <h1>{m().editDeck.title}</h1>
         <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          {loadError ?? 'Không tìm thấy deck.'}
+          {loadError ?? m().common.deckNotFound}
         </p>
       </div>
     )
@@ -195,9 +199,9 @@ export function EditDeckPage() {
             ← Decks
           </Link>
         </p>
-        <h1>Sửa deck</h1>
+        <h1>{m().editDeck.title}</h1>
         <p className="text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Bạn không có quyền sửa deck này.
+          {m().editDeck.forbidden}
         </p>
       </div>
     )
@@ -210,7 +214,7 @@ export function EditDeckPage() {
           ← Decks
         </Link>
       </p>
-      <h1>Sửa deck</h1>
+      <h1>{m().editDeck.title}</h1>
 
       <form className="mt-6" onSubmit={(e) => void handleSave(e)}>
         <DeckForm
@@ -229,9 +233,9 @@ export function EditDeckPage() {
           onActivePoolSizeChange={setActivePoolSize}
           onNewWordsPerDayChange={setNewWordsPerDay}
           newWordsHint={[
-            'Chỉ của riêng bạn. Số mới áp dụng từ ngày mai (giờ Phần Lan).',
+            m().editDeck.newWordsHint,
             pendingChange,
-            unsaved ? 'Chưa lưu: bấm Lưu để áp dụng.' : '',
+            unsaved ? m().editDeck.unsaved : '',
           ]
             .join(' ')
             .trim()}
@@ -249,10 +253,10 @@ export function EditDeckPage() {
 
         <div className="mt-8 flex flex-wrap gap-2">
           <Button type="submit" variant="primary" loading={saving} disabled={!canSave}>
-            {saving ? 'Đang lưu…' : 'Lưu'}
+            {saving ? m().common.saving : m().common.save}
           </Button>
           <Button type="button" variant="secondary" disabled={saving} onClick={() => navigate('/decks')}>
-            Hủy
+            {m().common.cancel}
           </Button>
         </div>
       </form>

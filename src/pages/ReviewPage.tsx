@@ -5,7 +5,7 @@ import { Input } from '../components/Input'
 import { backLinkClassName } from '../components/linkClasses'
 import { VocabTable } from '../components/VocabTable'
 import { enrollNewWords } from '../lib/enrollNewWords'
-import { DAILY_NEW_WORDS_UNREAD_NOTICE, newWordBlockMessage } from '../lib/dailyNewWords'
+import { newWordBlockMessage } from '../lib/dailyNewWords'
 import { deckSessionRows } from '../lib/deckSession'
 import { newWordDays, type NewWordBlock } from '../lib/newWords'
 import { DECK_SESSION_LIMIT, MIX_SESSION_LIMIT } from '../lib/sessionLimits'
@@ -20,6 +20,7 @@ import { supabase } from '../lib/supabase'
 import { computeNextReview, todayLocalIsoDate } from '../lib/srs'
 import { GRADUATED_INTERVAL_DAYS } from '../lib/wordLevels'
 import type { ReviewQueueItem, VocabItem } from '../types/database'
+import { m, useMessage } from '../i18n'
 
 type PageState = 'setup' | 'loading' | 'reviewing' | 'empty' | 'done' | 'error'
 type AskMode = 'type' | 'mcq'
@@ -35,8 +36,7 @@ type ProgressJoinRow = {
   vocab_items: VocabItem | VocabItem[] | null
 }
 
-const LOAD_ERROR_COPY = 'Không tải được dữ liệu ôn tập. Thử lại sau.'
-const EXTRA_MODE_LABEL = 'Ôn thêm, không tính vào lịch'
+const loadErrorCopy = () => m().review.loadFailed
 
 const mutedTextClassName =
   'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
@@ -46,10 +46,13 @@ const mutedTextClassName =
 const FORMS_KEY = 'muisti-review-forms'
 const ALL_FORMS: Form[] = ['type', 'mcq_meaning', 'mcq_word']
 
-const FORM_LABELS: Record<Form, { label: string; hint: string }> = {
-  type: { label: 'Gõ chữ', hint: 'Hiện nghĩa → gõ từ Phần' },
-  mcq_meaning: { label: 'Trắc nghiệm chọn nghĩa', hint: 'Hiện từ Phần → chọn nghĩa' },
-  mcq_word: { label: 'Trắc nghiệm chọn từ', hint: 'Hiện nghĩa → chọn từ Phần' },
+function formLabels(): Record<Form, { label: string; hint: string }> {
+  const t = m().session
+  return {
+    type: { label: t.formType, hint: t.formTypeHint },
+    mcq_meaning: { label: t.formMeaning, hint: t.formMeaningHint },
+    mcq_word: { label: t.formWord, hint: t.formWordHint },
+  }
 }
 
 function readSavedForms(): Form[] | null {
@@ -166,7 +169,7 @@ function ReviewSessionView({
   const autoStart = savedForms !== null && !addsNewWords
   const [pageState, setPageState] = useState<PageState>(autoStart ? 'loading' : 'setup')
   const [enabledForms, setEnabledForms] = useState<Form[]>(savedForms ?? ALL_FORMS)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [queue, setQueue] = useState<SessionCard[]>([])
   const [askMode, setAskMode] = useState<AskMode>('type')
   const [mcqDirection, setMcqDirection] = useState<McqDirection>('word')
@@ -221,15 +224,13 @@ function ReviewSessionView({
       if (cancelled) return
 
       if (deckOwnerError || !deckOwnerData) {
-        setError('Không tìm thấy deck.')
+        setError(() => m().common.deckNotFound)
         setPageState('error')
         return
       }
 
       if (deckOwnerData.owner_id !== user.id) {
-        setError(
-          'Đây là deck của người khác. Vào trang xem trước để Clone về deck của bạn trước khi học.',
-        )
+        setError(() => m().common.otherOwnerDeck)
         setPageState('error')
         return
       }
@@ -243,7 +244,7 @@ function ReviewSessionView({
     return () => {
       cancelled = true
     }
-  }, [scopedDeckId])
+  }, [scopedDeckId, setError])
 
   function toggleForm(form: Form, on: boolean) {
     setEnabledForms(ALL_FORMS.filter((f) => (f === form ? on : enabledForms.includes(f))))
@@ -312,13 +313,13 @@ function ReviewSessionView({
       data: { user },
     } = await supabase.auth.getUser()
     if (!user) {
-      setError('Không có phiên đăng nhập.')
+      setError(() => m().common.noSession)
       setPageState('error')
       return
     }
 
     if (extraMode && !scopedDeckId) {
-      setError('Không tìm thấy deck.')
+      setError(() => m().common.deckNotFound)
       setPageState('error')
       return
     }
@@ -331,15 +332,13 @@ function ReviewSessionView({
         .single()
 
       if (deckOwnerError || !deckOwnerData) {
-        setError('Không tìm thấy deck.')
+        setError(() => m().common.deckNotFound)
         setPageState('error')
         return
       }
 
       if (deckOwnerData.owner_id !== user.id) {
-        setError(
-          'Đây là deck của người khác. Vào trang xem trước để Clone về deck của bạn trước khi học.',
-        )
+        setError(() => m().common.otherOwnerDeck)
         setPageState('error')
         return
       }
@@ -354,7 +353,7 @@ function ReviewSessionView({
         todayIso: today,
       })
       if (enroll.fatalError) {
-        setError(enroll.fatalError)
+        setError(() => enroll.fatalError!)
         setPageState('setup')
         return
       }
@@ -432,13 +431,13 @@ function ReviewSessionView({
     const progressError = progressResult.error ?? newWordResult?.error
     if (progressError) {
       console.error(progressError)
-      setError(LOAD_ERROR_COPY)
+      setError(loadErrorCopy)
       setPageState('error')
       return
     }
     if (vocabResult.error) {
       console.error(vocabResult.error)
-      setError(LOAD_ERROR_COPY)
+      setError(loadErrorCopy)
       setPageState('error')
       return
     }
@@ -477,7 +476,8 @@ function ReviewSessionView({
     setPageState('reviewing')
   }
 
-  async function persistCard(card: SessionCard): Promise<string | null> {
+  /** Null when saved; otherwise the message to show. */
+  async function persistCard(card: SessionCard): Promise<(() => string) | null> {
     if (extraMode) return null
 
     const next = computeNextReview({
@@ -500,7 +500,7 @@ function ReviewSessionView({
 
     if (updateError) {
       console.error(updateError)
-      return 'Không lưu được câu trả lời. Thử lại.'
+      return () => m().review.saveFailed
     }
 
     // Study log: one entry per card per day, labelled from review_count before this update
@@ -696,11 +696,11 @@ function ReviewSessionView({
     limitUnread ? (
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="text-sm text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]" role="alert">
-          {DAILY_NEW_WORDS_UNREAD_NOTICE}
+          {m().newWords.unread}
         </p>
         {retry ? (
           <Button type="button" variant="secondary" onClick={() => void startReview()}>
-            Thử lại
+            {m().common.retry}
           </Button>
         ) : null}
       </div>
@@ -728,10 +728,10 @@ function ReviewSessionView({
             />
             <span>
               <span className="block text-sm font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                {FORM_LABELS[form].label}
+                {formLabels()[form].label}
               </span>
               <span className={`mt-0.5 block text-xs ${mutedTextClassName}`}>
-                {FORM_LABELS[form].hint}
+                {formLabels()[form].hint}
               </span>
             </span>
           </label>
@@ -742,56 +742,56 @@ function ReviewSessionView({
 
   const mixNote = (
     <p className={`text-sm ${mutedTextClassName}`}>
-      Chỉ ôn từ đến hạn, không thêm từ mới.{' '}
+      {m().review.mixNote}{' '}
       <Link
         to="/decks"
         className="inline-flex min-h-[44px] items-center text-[var(--color-accent)] dark:text-[var(--color-accent-dark)]"
       >
-        Chọn deck để học từ mới
+        {m().review.chooseDeck}
       </Link>
     </p>
   )
 
-  const title = reviewMode === 'mix' ? 'Ôn từ đến hạn' : 'Ôn tập hôm nay'
+  const title = reviewMode === 'mix' ? m().review.mixTitle : m().review.title
 
   if (pageState === 'setup') {
     const scopeLine =
       reviewMode === 'deck'
         ? deckName
-          ? `Deck: ${deckName}`
-          : 'Đang kiểm tra deck…'
-        : 'Tất cả từ đang đến hạn'
+          ? m().review.deckName(deckName)
+          : m().review.checkingDeck
+        : m().review.allDue
 
     return (
       <div className="mx-auto w-full max-w-xl">
         <h1>{title}</h1>
-        {extraMode ? <div className={`mt-2 ${extraBadgeClassName}`}>{EXTRA_MODE_LABEL}</div> : null}
+        {extraMode ? <div className={`mt-2 ${extraBadgeClassName}`}>{m().review.extraBadge}</div> : null}
         <div className={`${extraMode ? 'mt-2 ' : ''}wrap-anywhere ${mutedTextClassName}`}>{scopeLine}</div>
         {reviewMode === 'mix' ? <div className="mt-2">{mixNote}</div> : null}
 
         <fieldset className="mt-6 w-full border-0 p-0">
-          <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Hình thức hỏi</legend>
+          <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>{m().session.forms}</legend>
           {formChoices(false)}
         </fieldset>
 
         <details className="mt-3 text-sm">
-          <summary className={`cursor-pointer ${mutedTextClassName}`}>Phiên ôn hoạt động thế nào?</summary>
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>{m().review.how}</summary>
           <div className={`mt-2 space-y-2 ${mutedTextClassName}`}>
             <p>
               {extraMode
-                ? 'Luyện các từ đang học chưa đến hạn. Kết quả không ghi vào lịch ôn.'
+                ? m().review.howExtra
                 : scopedDeckId
-                  ? `Ôn các từ đến hạn của deck này (tối đa ${DECK_SESSION_LIMIT} từ mỗi phiên) và tự thêm từ mới khi còn chỗ (sau đợt đầu, tối đa bằng số từ mới mỗi ngày của deck).`
-                  : `Chỉ ôn các từ đến hạn trong mọi deck (tối đa ${MIX_SESSION_LIMIT} từ mỗi phiên), không thêm từ mới. Muốn học từ mới, hãy vào một deck.`}
+                  ? m().review.howDeck(DECK_SESSION_LIMIT)
+                  : m().review.howMix(MIX_SESSION_LIMIT)}
             </p>
-            <p>Gõ chữ được ưu tiên khoảng 2× mỗi loại trắc nghiệm.</p>
+            <p>{m().session.typeWeight}</p>
             <p>
               {addsNewWords
-                ? 'Lần sau app nhớ hình thức đã chọn; đổi được ngay trong phiên.'
-                : 'Lần sau app vào thẳng phiên ôn; đổi hình thức hỏi ngay trong phiên.'}
+                ? m().review.rememberChoice
+                : m().review.skipSetup}
             </p>
             <p className="hidden sm:block" aria-hidden="true">
-              Gõ chữ: Enter để trả lời. Trắc nghiệm: nhấn A, B, C hoặc D.
+              {m().session.keys}
             </p>
           </div>
         </details>
@@ -803,7 +803,7 @@ function ReviewSessionView({
             disabled={startDisabled}
             onClick={() => void startReview()}
           >
-            Bắt đầu ôn tập
+            {m().common.startReview}
           </Button>
           {error ? (
             <div
@@ -815,7 +815,7 @@ function ReviewSessionView({
           ) : null}
           {enabledForms.length === 0 ? (
             <div className={`mt-2 text-sm ${mutedTextClassName}`} role="status">
-              Chọn ít nhất một hình thức hỏi.
+              {m().session.needForm}
             </div>
           ) : null}
         </div>
@@ -827,7 +827,7 @@ function ReviewSessionView({
     return (
       <div className="mx-auto w-full max-w-xl">
         <div className={mutedTextClassName} role="status">
-          Đang chuẩn bị phiên ôn tập…
+          {m().review.preparing}
         </div>
       </div>
     )
@@ -845,7 +845,7 @@ function ReviewSessionView({
         <div className="mt-6 flex flex-wrap gap-4">
           {scopedDeckId ? (
             <Link to={`/decks/${scopedDeckId}/preview`} className={backLinkClassName}>
-              Xem trước deck
+              {m().common.previewDeck}
             </Link>
           ) : null}
           <Link to="/decks" className={backLinkClassName}>
@@ -861,17 +861,17 @@ function ReviewSessionView({
       <div className="mx-auto w-full max-w-xl">
         {extraMode ? (
           <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-            Không còn từ nào để ôn thêm.
+            {m().review.noExtra}
           </div>
         ) : (
           <>
             <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-              Không có từ nào cần ôn hôm nay.
+              {m().review.nothingToday}
             </div>
             <div className={`mt-2 text-sm ${mutedTextClassName}`}>
               {reviewMode === 'deck'
-                ? 'Deck này chưa có từ nào đến hạn.'
-                : 'Quay lại sau khi có từ đến hạn. Muốn học từ mới, hãy vào một deck.'}
+                ? m().review.deckNothingDue
+                : m().review.comeBack}
             </div>
             {newWordsBlocked ? (
               <div className={`mt-2 text-sm ${mutedTextClassName}`}>
@@ -884,7 +884,7 @@ function ReviewSessionView({
         <div className="mt-6 flex flex-wrap gap-4">
           {scopedDeckId ? (
             <Link to={`/decks/${scopedDeckId}`} className={backLinkClassName}>
-              Xem deck
+              {m().common.viewDeck}
             </Link>
           ) : null}
           <Link to="/decks" className={backLinkClassName}>
@@ -909,28 +909,28 @@ function ReviewSessionView({
 
     const summaryStats: { label: string; value: number; tone: 'success' | 'danger' | 'plain' }[] =
       [
-        { label: 'Nhớ dễ', value: easyCount, tone: easyCount > 0 ? 'success' : 'plain' },
-        { label: 'Nhớ', value: okCount, tone: 'plain' },
-        { label: 'Quên', value: forgotCount, tone: forgotCount > 0 ? 'danger' : 'plain' },
+        { label: m().review.easy, value: easyCount, tone: easyCount > 0 ? 'success' : 'plain' },
+        { label: m().review.ok, value: okCount, tone: 'plain' },
+        { label: m().review.forgot, value: forgotCount, tone: forgotCount > 0 ? 'danger' : 'plain' },
       ]
 
     return (
       <div className="mx-auto w-full max-w-xl">
-        <h1>Hoàn thành!</h1>
+        <h1>{m().session.finished}</h1>
         <div className="font-medium text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
           {remainingDue !== null && remainingDue > 0
-            ? `Đã ôn xong ${total} từ trong ${elapsedLabel}.`
-            : `Đã ôn xong ${total} từ hôm nay trong ${elapsedLabel}.`}
+            ? m().review.finished(total, elapsedLabel)
+            : m().review.finishedToday(total, elapsedLabel)}
         </div>
         {remainingDue !== null && remainingDue > 0 ? (
           <div className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Còn {remainingDue} từ đến hạn hôm nay.
+            {m().review.remaining(remainingDue)}
           </div>
         ) : null}
 
         {scopedDeckId && enrolledCount > 0 && !extraMode ? (
           <div className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Có {enrolledCount} từ mới được thêm vào hôm nay.
+            {m().review.added(enrolledCount)}
           </div>
         ) : null}
         {newWordsBlocked && !extraMode ? (
@@ -941,11 +941,11 @@ function ReviewSessionView({
         {unreadNotice(true)}
         {extraMode ? (
           <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Phiên này chỉ để luyện tập. Lịch ôn không đổi.
+            {m().review.extraDone}
           </p>
         ) : (
           <p className={`mt-2 text-sm ${mutedTextClassName}`}>
-            Từ đã ôn sẽ hiện lại khi đến hạn, từ sai thường sớm hơn.
+            {m().review.willReturn}
           </p>
         )}
 
@@ -970,7 +970,7 @@ function ReviewSessionView({
 
         {forgotCards.length > 0 ? (
           <div className="mt-10">
-            <h2>Từ cần chú ý</h2>
+            <h2>{m().review.attention}</h2>
             <VocabTable
               items={forgotCards.map((forgotCard) => ({
                 id: forgotCard.progressId,
@@ -978,7 +978,7 @@ function ReviewSessionView({
                 translation: forgotCard.translation,
               }))}
               showStatus={false}
-              caption="Danh sách từ cần chú ý trong phiên này"
+              caption={m().review.attentionCaption}
             />
           </div>
         ) : null}
@@ -986,7 +986,7 @@ function ReviewSessionView({
         <div className="mt-10 flex flex-wrap gap-3">
           {remainingDue !== null && remainingDue > 0 ? (
             <Button type="button" variant="primary" onClick={() => void startReview()}>
-              Ôn tiếp
+              {m().review.more}
             </Button>
           ) : null}
           <Link
@@ -997,10 +997,10 @@ function ReviewSessionView({
                 : buttonPrimaryClassName
             }
           >
-            Về trang chủ
+            {m().common.backHome}
           </Link>
           <Link to="/decks" className={buttonSecondaryClassName}>
-            Xem decks
+            {m().review.viewDecks}
           </Link>
         </div>
       </div>
@@ -1011,7 +1011,7 @@ function ReviewSessionView({
     return (
       <div className="mx-auto w-full max-w-xl">
         <div className={mutedTextClassName} role="status">
-          Đang chuẩn bị phiên ôn tập…
+          {m().review.preparing}
         </div>
       </div>
     )
@@ -1033,21 +1033,21 @@ function ReviewSessionView({
       <div className="flex flex-col gap-6">
         <h1 className="sr-only">{title}</h1>
         {reviewMode === 'mix' ? mixNote : null}
-        {deckName ? <p className={`wrap-anywhere text-sm ${mutedTextClassName}`}>Deck: {deckName}</p> : null}
-        {extraMode ? <div className={extraBadgeClassName}>{EXTRA_MODE_LABEL}</div> : null}
+        {deckName ? <p className={`wrap-anywhere text-sm ${mutedTextClassName}`}>{m().review.deckName(deckName)}</p> : null}
+        {extraMode ? <div className={extraBadgeClassName}>{m().review.extraBadge}</div> : null}
         {unreadNotice(questionNumber === 1 && !feedback && !saving)}
 
         {sessionTotal > 0 ? (
           <div>
             <div className={`text-xs ${mutedTextClassName}`}>
-              {completedCount} / {sessionTotal} từ
+              {m().session.progress(completedCount, sessionTotal)}
             </div>
             <div className={`mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs ${mutedTextClassName}`}>
               <span>
-                Câu {questionNumber} / {plannedAttempts}
+                {m().session.question(questionNumber, plannedAttempts)}
               </span>
-              <span>Đúng {correctAttempts}</span>
-              <span>Sai {wrongAttempts}</span>
+              <span>{m().session.right(correctAttempts)}</span>
+              <span>{m().session.wrong(wrongAttempts)}</span>
               <span>{hudTime}</span>
             </div>
             <div
@@ -1055,7 +1055,7 @@ function ReviewSessionView({
               aria-valuemin={0}
               aria-valuemax={sessionTotal}
               aria-valuenow={completedCount}
-              aria-label="Tiến độ phiên ôn tập"
+              aria-label={m().review.progressLabel}
               className="mt-2 h-0.5 w-full overflow-hidden rounded-base bg-[var(--color-border)] dark:bg-[var(--color-border-dark)]"
             >
               <div
@@ -1068,7 +1068,7 @@ function ReviewSessionView({
 
         <div>
           <div className={`text-xs ${mutedTextClassName}`}>
-            {showMeaningPrompt ? 'Nghĩa' : 'Tiếng Phần'}
+            {showMeaningPrompt ? m().session.prompt : m().session.promptFinnish}
           </div>
           <div className="mt-1 break-words text-2xl font-medium leading-snug text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
             {showMeaningPrompt ? card.translation : card.finnishWord}
@@ -1079,7 +1079,7 @@ function ReviewSessionView({
           {askMode === 'type' ? (
             <Input
               ref={typedInputRef}
-              label="Gõ từ tiếng Phần Lan"
+              label={m().session.typeFinnish}
               type="text"
               value={typedAnswer}
               onChange={(e) => setTypedAnswer(e.target.value)}
@@ -1093,7 +1093,7 @@ function ReviewSessionView({
           ) : (
             <fieldset className="w-full border-0 p-0">
               <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>
-                {mcqDirection === 'meaning' ? 'Chọn nghĩa' : 'Chọn từ tiếng Phần Lan'}
+                {mcqDirection === 'meaning' ? m().session.chooseMeaning : m().session.chooseFinnish}
               </legend>
               <div>
                 {mcqOptions.map((option, index) => {
@@ -1128,11 +1128,11 @@ function ReviewSessionView({
                       </span>
                       {mark === 'right' ? (
                         <span className="shrink-0 text-xs text-[var(--color-success)] dark:text-[var(--color-success-dark)]">
-                          ✓ Đáp án đúng
+                          {m().session.correctOption}
                         </span>
                       ) : mark === 'wrong' ? (
                         <span className="shrink-0 text-xs text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]">
-                          ✗ Bạn chọn
+                          {m().session.yourOption}
                         </span>
                       ) : null}
                     </button>
@@ -1161,12 +1161,12 @@ function ReviewSessionView({
                   loading={saving}
                   className="w-full sm:w-auto"
                 >
-                  {saving ? 'Đang lưu…' : 'Trả lời'}
+                  {saving ? m().common.saving : m().session.answer}
                 </Button>
               </div>
             ) : saving ? (
               <p className={`text-sm ${mutedTextClassName}`} role="status">
-                Đang lưu…
+                {m().common.saving}
               </p>
             ) : null
           ) : (
@@ -1182,10 +1182,10 @@ function ReviewSessionView({
                     : 'text-lg font-medium text-[var(--color-danger)] dark:text-[var(--color-danger-dark)]'
                 }
               >
-                {feedback.correct ? 'Đúng!' : 'Sai.'}
+                {feedback.correct ? m().session.correct : m().session.incorrect}
               </div>
               <div className="mt-2 text-base text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-                <span className={mutedTextClassName}>Đáp án: </span>
+                <span className={mutedTextClassName}>{m().session.answerIs}</span>
                 <strong>{feedbackAnswer}</strong>
               </div>
               <div className="mt-6">
@@ -1196,7 +1196,7 @@ function ReviewSessionView({
                   disabled={saving}
                   className="w-full sm:w-auto"
                 >
-                  Tiếp theo
+                  {m().session.next}
                 </Button>
               </div>
             </div>
@@ -1204,17 +1204,17 @@ function ReviewSessionView({
 
           <div className={`hidden text-xs sm:block ${mutedTextClassName}`} aria-hidden="true">
             {feedback
-              ? 'Enter để tiếp tục'
+              ? m().session.enterContinue
               : askMode === 'type'
-                ? 'Enter để trả lời'
-                : 'Nhấn A–D để chọn đáp án'}
+                ? m().session.enterAnswer
+                : m().session.pickLetter}
           </div>
         </form>
 
         <details className="text-sm">
-          <summary className={`cursor-pointer ${mutedTextClassName}`}>Đổi hình thức hỏi</summary>
+          <summary className={`cursor-pointer ${mutedTextClassName}`}>{m().review.changeForms}</summary>
           <fieldset className="mt-2 w-full border-0 p-0">
-            <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>Áp dụng từ câu sau</legend>
+            <legend className={`mb-2 block text-xs ${mutedTextClassName}`}>{m().review.fromNext}</legend>
             {formChoices(true)}
           </fieldset>
         </details>

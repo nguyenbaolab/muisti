@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import type { ExerciseContent, ExerciseType } from '../types/database'
+import { m } from '../i18n'
 
 export type GenerateExerciseOk = {
   ok: true
@@ -63,7 +64,7 @@ export async function generateExercise(
   } = await supabase.auth.getSession()
   const token = session?.access_token
   if (!token) {
-    return { ok: false, status: 401, error: 'unauthorized', detail: 'Không có phiên đăng nhập.' }
+    return { ok: false, status: 401, error: 'unauthorized' }
   }
 
   const excludeForRequest = excludeIdsForRequest(excludeIds)
@@ -84,12 +85,7 @@ export async function generateExercise(
       body: JSON.stringify(payload),
     })
   } catch {
-    return {
-      ok: false,
-      status: 0,
-      error: 'network_error',
-      detail: 'Không kết nối được máy chủ. Thử lại sau.',
-    }
+    return { ok: false, status: 0, error: 'network_error' }
   }
 
   let body: unknown = null
@@ -135,28 +131,21 @@ export async function generateExercise(
   }
 }
 
+/**
+ * The text comes from the error code. The Worker's `detail` is written in Vietnamese, so it is
+ * not shown: it would stay Vietnamese in the English interface.
+ */
 export function messageForGenerateError(result: GenerateExerciseErr): string {
-  if (result.status === 401 || result.error === 'unauthorized') {
-    return 'Phiên đăng nhập hết hạn. Đăng nhập lại rồi thử tiếp.'
-  }
-  if (result.status === 429 || result.error === 'quota_exceeded') {
-    return (
-      result.detail ??
-      'Hết lượt sinh bài tập mới hôm nay. Có thể vẫn luyện bằng câu có sẵn — bỏ qua từ này hoặc thử lại.'
-    )
-  }
+  const t = m().exercise
+  if (result.status === 401 || result.error === 'unauthorized') return t.sessionExpired
+  if (result.status === 429 || result.error === 'quota_exceeded') return t.quota
   if (
     result.status === 503 ||
     result.error === 'generation_unavailable' ||
     result.error === 'server_misconfigured'
   ) {
-    return (
-      result.detail ??
-      'Tính năng sinh bài tạm ngưng hoặc máy chủ chưa cấu hình xong. Bỏ qua từ này hoặc thử lại sau.'
-    )
+    return t.unavailable
   }
-  if (result.error === 'network_error') {
-    return result.detail ?? 'Không kết nối được máy chủ. Thử lại sau.'
-  }
-  return result.detail ?? 'Không tải được bài tập. Thử lại hoặc bỏ qua từ này.'
+  if (result.error === 'network_error') return t.network
+  return t.failed
 }

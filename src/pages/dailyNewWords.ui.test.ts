@@ -187,8 +187,8 @@ describe('new words a day on the deck list', () => {
   })
 
   const created = {
-    success: 'Đã tạo deck «Koti».',
-    warning: 'Deck «Koti» đã được tạo, nhưng không lưu được số từ mới mỗi ngày (đang là 7).',
+    created: 'Koti',
+    newWordsNotSaved: true,
     warningDeckId: 'd2',
   }
   const WARNING = /không lưu được số từ mới mỗi ngày \(đang là 7\)/

@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/PageState'
 import { supabase } from '../lib/supabase'
 import { todayLocalIsoDate } from '../lib/srs'
 import { isGraduated } from '../lib/wordLevels'
+import { formatNumber, m, useMessage } from '../i18n'
 
 const LOW_WORK_THRESHOLD = 10
 const PROGRESS_PAGE_SIZE = 1000
@@ -53,7 +54,7 @@ type HomeTask = {
 
 type HomeSuggestion = {
   to: string
-  title: string
+  title: () => string
 }
 
 function vocabCount(deck: OwnedDeckRow): number {
@@ -158,7 +159,7 @@ function CheckIndicator({ done }: { done: boolean }) {
   return (
     <span
       role="img"
-      aria-label={done ? 'Đã xong' : 'Chưa xong'}
+      aria-label={done ? m().home.done : m().home.notDone}
       className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center"
     >
       {done ? (
@@ -214,12 +215,12 @@ function TaskRow({ task, primary }: { task: HomeTask; primary: boolean }) {
             {task.name}
           </span>
           <span className="mt-0.5 block text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-            {task.done ? 'Xong hôm nay' : `${task.dueCount} từ đến hạn`}
+            {task.done ? m().home.doneToday : m().home.due(task.dueCount)}
           </span>
         </span>
         {task.done ? null : (
           <span className={`shrink-0 ${primary ? buttonPrimaryClassName : buttonSecondaryClassName}`}>
-            Học
+            {m().home.study}
           </span>
         )}
       </Link>
@@ -233,7 +234,7 @@ function SuggestionRow({ suggestion }: { suggestion: HomeSuggestion }) {
       to={suggestion.to}
       className="flex min-h-[44px] items-center justify-between gap-3 py-3 text-sm text-[var(--color-text-muted)] no-underline hover:bg-[var(--color-surface)] dark:text-[var(--color-text-muted-dark)] dark:hover:bg-[var(--color-surface-dark)]"
     >
-      <span className="min-w-0 wrap-anywhere">{suggestion.title}</span>
+      <span className="min-w-0 wrap-anywhere">{suggestion.title()}</span>
       <span aria-hidden="true" className="shrink-0 text-base leading-none">
         ›
       </span>
@@ -243,7 +244,7 @@ function SuggestionRow({ suggestion }: { suggestion: HomeSuggestion }) {
 
 export function HomePage() {
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [summary, setSummary] = useState<AccountSummary | null>(null)
   const [tasks, setTasks] = useState<HomeTask[]>([])
   const [suggestion, setSuggestion] = useState<HomeSuggestion | null>(null)
@@ -257,7 +258,7 @@ export function HomePage() {
       } = await supabase.auth.getUser()
       if (!user) {
         if (!cancelled) {
-          setError('Không có phiên đăng nhập.')
+          setError(() => m().common.noSession)
           setSummary(null)
           setTasks([])
           setSuggestion(null)
@@ -283,13 +284,12 @@ export function HomePage() {
       if (cancelled) return
 
       if (decksResult.error || progressResult.error || dueResult.error || reviewedResult.error) {
-        setError(
+        const serverMessage =
           decksResult.error?.message ??
-            progressResult.error?.message ??
-            dueResult.error?.message ??
-            reviewedResult.error?.message ??
-            'Không tải được dữ liệu.',
-        )
+          progressResult.error?.message ??
+          dueResult.error?.message ??
+          reviewedResult.error?.message
+        setError(() => serverMessage ?? m().common.loadFailed)
         setSummary(null)
         setTasks([])
         setSuggestion(null)
@@ -321,7 +321,8 @@ export function HomePage() {
         const started = await fetchAllProgressPages({ userId: user.id })
         if (cancelled) return
         if (started.error) {
-          setError(started.error.message)
+          const serverMessage = started.error.message
+          setError(() => serverMessage)
           setSummary(null)
           setTasks([])
           setSuggestion(null)
@@ -334,8 +335,8 @@ export function HomePage() {
         )
 
         nextSuggestion = startDeck
-          ? { to: `/review/${startDeck.id}`, title: `Bắt đầu học: ${startDeck.name}` }
-          : { to: '/decks?tab=public', title: 'Tìm deck công khai để học' }
+          ? { to: `/review/${startDeck.id}`, title: () => m().home.startDeck(startDeck.name) }
+          : { to: '/decks?tab=public', title: () => m().home.findPublic }
       }
 
       if (cancelled) return
@@ -359,13 +360,15 @@ export function HomePage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setError])
+
+  const t = m().home
 
   if (!loading && error) {
     return (
       <ErrorState message={error}>
         <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
-          Thử lại
+          {m().common.retry}
         </Button>
       </ErrorState>
     )
@@ -373,12 +376,12 @@ export function HomePage() {
 
   if (!loading && (!summary || summary.totalDecks === 0)) {
     return (
-      <EmptyState title="Chưa có deck nào.">
+      <EmptyState title={t.noDecks}>
         <p>
-          Tạo deck đầu tiên bằng cách tải lên một file từ vựng, mỗi dòng một từ dạng từ tiếng Phần Lan;nghĩa.
+          {t.firstDeck}
         </p>
         <Link to="/decks/new" className={`${buttonPrimaryClassName} mt-4`}>
-          Tạo deck mới
+          {m().common.createDeck}
         </Link>
       </EmptyState>
     )
@@ -386,12 +389,12 @@ export function HomePage() {
 
   const stats: { label: string; value: number; success?: boolean }[] = summary
     ? [
-        { label: 'Tổng số deck', value: summary.totalDecks },
-        { label: 'Tổng số từ', value: summary.totalWords },
-        { label: 'Đã học', value: summary.enrolledCount },
-        { label: 'Chưa học', value: summary.notEnrolledCount },
-        { label: 'Đã thuộc', value: summary.graduatedCount, success: true },
-        { label: 'Đang học', value: summary.activeCount },
+        { label: m().stats.totalDecks, value: summary.totalDecks },
+        { label: m().stats.totalWords, value: summary.totalWords },
+        { label: m().stats.started, value: summary.enrolledCount },
+        { label: m().stats.notStarted, value: summary.notEnrolledCount },
+        { label: m().stats.mastered, value: summary.graduatedCount, success: true },
+        { label: m().stats.learning, value: summary.activeCount },
       ]
     : []
   const firstPending = tasks.find((task) => !task.done)?.deckId
@@ -406,10 +409,10 @@ export function HomePage() {
         ) : (
           <>
             <section className={cardClassName}>
-              <h2 className="mb-1">Việc hôm nay</h2>
+              <h2 className="mb-1">{t.today}</h2>
               {tasks.length === 0 ? (
                 <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                  Hôm nay không còn từ nào đến hạn.
+                  {t.nothingDue}
                 </p>
               ) : (
                 <ul className="mt-2 list-none p-0">
@@ -427,7 +430,7 @@ export function HomePage() {
                   }
                 >
                   <h3 className="text-sm font-medium text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                    Gợi ý
+                    {t.suggestion}
                   </h3>
                   <SuggestionRow suggestion={suggestion} />
                 </div>
@@ -436,7 +439,7 @@ export function HomePage() {
 
             <details className="mt-4">
               <summary className="cursor-pointer text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                Số liệu tổng: {summary.totalWords} từ, đã thuộc {summary.graduatedCount}
+                {t.totals(summary.totalWords, summary.graduatedCount)}
               </summary>
               <div className="mt-2 grid grid-cols-3 gap-x-4 gap-y-4">
                 {stats.map((stat) => (
@@ -451,7 +454,7 @@ export function HomePage() {
                           : 'mt-1 text-xl text-[var(--color-text)] dark:text-[var(--color-text-dark)]'
                       }
                     >
-                      {stat.value}
+                      {formatNumber(stat.value)}
                     </p>
                   </div>
                 ))}

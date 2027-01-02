@@ -8,6 +8,7 @@ import {
 } from '../lib/dailyNewWords'
 import { createLatestWinsSave } from '../lib/latestWinsSave'
 import { supabase } from '../lib/supabase'
+import { m, useMessage } from '../i18n'
 
 type DailyNewWordsControlProps = {
   deckId: string
@@ -30,7 +31,7 @@ export function DailyNewWordsControl({
   onSaved,
 }: DailyNewWordsControlProps) {
   const [draft, setDraft] = useState(value.next)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useMessage()
   const [justSaved, setJustSaved] = useState(false)
   // One saver for the life of the control, so quick changes reach the database in order.
   const [{ saver, latest }] = useState(() => {
@@ -51,7 +52,8 @@ export function DailyNewWordsControl({
     const result = await saver.request(words)
     if (result.error) {
       setDraft(latest.value.next)
-      setError(`${result.error} Vẫn giữ ${latest.value.next} từ.`)
+      const kept = latest.value.next
+      setError(() => m().newWords.stillKept(result.error!, kept))
     } else {
       setDraft(result.applied ?? latest.value.next)
       setJustSaved(true)
@@ -67,11 +69,11 @@ export function DailyNewWordsControl({
   return (
     <div className="flex min-w-0 flex-col items-stretch gap-1">
       <label htmlFor={inputId} className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${muted}`}>
-        <span>Số từ mới mỗi ngày</span>
+        <span>{m().newWords.label}</span>
         <select
           id={inputId}
           value={draft}
-          aria-label={`Số từ mới mỗi ngày cho deck ${deckName}`}
+          aria-label={m().newWords.labelFor(deckName)}
           onChange={(event) => void handleChange(Number(event.target.value))}
           className="w-16 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
         >

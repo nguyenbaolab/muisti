@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { shortDay } from '../lib/chartFormat'
 import {
   FORECAST_RECALL_PERCENT,
   FORECAST_WINDOW_DAYS,
@@ -12,6 +11,7 @@ import type { LearningProgress } from '../lib/learningProgressData'
 import { DECK_SESSION_LIMIT } from '../lib/sessionLimits'
 import { WeeklyChart } from './WeeklyChart'
 import { WordLevelsHelp } from './WordLevelsHelp'
+import { formatDate, formatDayMonth, formatNumber, m } from '../i18n'
 
 const muted = 'text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]'
 const rule = 'border-[var(--color-border)] dark:border-[var(--color-border-dark)]'
@@ -21,19 +21,17 @@ const rememberedFill =
 const graduatedFill = 'bg-[var(--color-level-graduated)] dark:bg-[var(--color-level-graduated-dark)]'
 
 function forecastLabel(forecast: ForecastDate): string {
-  if (forecast.kind === 'done') return 'Đã xong'
-  if (forecast.kind === 'beyond') return 'Hơn 3 năm nữa'
-  if (forecast.kind === 'date') {
-    const [year] = forecast.date.split('-')
-    return `${shortDay(forecast.date)}/${year}`
-  }
+  const t = m().progress
+  if (forecast.kind === 'done') return t.done
+  if (forecast.kind === 'beyond') return t.beyond
+  if (forecast.kind === 'date') return formatDate(forecast.date)
   if (forecast.reason === 'no-recent-study') {
-    return `Không học trong ${FORECAST_WINDOW_DAYS} ngày qua`
+    return t.noRecentStudy(FORECAST_WINDOW_DAYS)
   }
   if (forecast.reason === 'no-recent-new-words') {
-    return `Không có từ mới trong ${FORECAST_WINDOW_DAYS} ngày qua`
+    return t.noRecentNewWords(FORECAST_WINDOW_DAYS)
   }
-  return 'Chưa đủ dữ liệu'
+  return t.notEnoughData
 }
 
 function Stat({ label, value, note }: { label: string; value: number; note: string }) {
@@ -41,7 +39,7 @@ function Stat({ label, value, note }: { label: string; value: number; note: stri
     <div>
       <p className={`text-xs ${muted}`}>{label}</p>
       <p className="mt-1 text-xl text-[var(--color-text)] dark:text-[var(--color-text-dark)]">
-        {value}
+        {formatNumber(value)}
       </p>
       <p className={`mt-1 text-xs ${muted}`}>{note}</p>
     </div>
@@ -49,27 +47,28 @@ function Stat({ label, value, note }: { label: string; value: number; note: stri
 }
 
 function TotalStats({ totals }: { totals: Totals & { logStart: string } }) {
+  const t = m().progress
   const previous = (value: number | undefined) =>
-    value === undefined ? '7 ngày trước đó: chưa đủ dữ liệu' : `7 ngày trước đó: ${value}`
+    value === undefined ? t.previousNone : t.previous(value)
   return (
     <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3">
       <Stat
-        label="Từ mới, 7 ngày qua"
+        label={t.newLast7}
         value={totals.last7.newWords}
         note={previous(totals.previous7?.newWords)}
       />
       <Stat
-        label="Lượt ôn, 7 ngày qua"
+        label={t.reviewsLast7}
         value={totals.last7.reviews}
         note={previous(totals.previous7?.reviews)}
       />
       <Stat
-        label="Ngày có học, 30 ngày qua"
+        label={t.daysLast30}
         value={totals.studiedDays30}
         note={
           totals.coveredDays30 < 30
-            ? `Nhật ký mới có ${totals.coveredDays30} ngày, từ ${shortDay(totals.logStart)}`
-            : 'Trong tổng 30 ngày'
+            ? t.logYoung(totals.coveredDays30, formatDayMonth(totals.logStart))
+            : t.of30
         }
       />
     </div>
@@ -83,9 +82,9 @@ function Swatch({ fill }: { fill: string }) {
 /** The three levels in order, lowest first; each count includes the levels after it. */
 function deckLevels(deck: DeckProgress) {
   return [
-    { name: 'Đã học', count: deck.started, fill: learnedFill },
-    { name: 'Đã nhớ', count: deck.remembered, fill: rememberedFill },
-    { name: 'Đã thuộc', count: deck.graduated, fill: graduatedFill },
+    { name: m().progress.levelStarted, count: deck.started, fill: learnedFill },
+    { name: m().progress.levelRemembered, count: deck.remembered, fill: rememberedFill },
+    { name: m().progress.levelMastered, count: deck.graduated, fill: graduatedFill },
   ]
 }
 
@@ -115,10 +114,11 @@ function Meter({ deck }: { deck: DeckProgress }) {
 }
 
 function DeckRow({ deck }: { deck: DeckProgress }) {
+  const t = m().progress
   const forecasts = [
-    { label: 'Dự kiến học hết từ mới', forecast: deck.allStarted },
-    { label: 'Dự kiến nhớ hết', forecast: deck.allRemembered },
-    { label: 'Dự kiến thuộc hết', forecast: deck.allGraduated },
+    { label: t.forecastStarted, forecast: deck.allStarted },
+    { label: t.forecastRemembered, forecast: deck.allRemembered },
+    { label: t.forecastMastered, forecast: deck.allGraduated },
   ]
   return (
     <li className={`border-b py-4 last:border-b-0 ${rule}`}>
@@ -138,10 +138,9 @@ function DeckRow({ deck }: { deck: DeckProgress }) {
         ))}
       </p>
       <details className="text-sm">
-        <summary className={`cursor-pointer ${muted}`}>Còn lại và ngày dự kiến</summary>
+        <summary className={`cursor-pointer ${muted}`}>{t.remainingSummary}</summary>
         <p className={`mt-1 ${muted}`}>
-          Còn lại trong {deck.total} từ: {deck.notStarted} từ chưa học, {deck.notRemembered} từ chưa
-          nhớ, {deck.notGraduated} từ chưa thuộc
+          {t.remaining(deck.total, deck.notStarted, deck.notRemembered, deck.notGraduated)}
         </p>
         <dl className="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
           {forecasts.map(({ label, forecast }) => (
@@ -159,24 +158,25 @@ function DeckRow({ deck }: { deck: DeckProgress }) {
 export function LearningProgressView({ progress }: { progress: LearningProgress }) {
   const { totals, weeks, decks } = progress
   const { logStart } = totals
+  const t = m().progress
   return (
     <>
       {logStart === null ? (
         <p className={`mt-2 text-sm ${muted}`}>
-          Chưa có nhật ký học. Ôn một phiên để bắt đầu có số liệu.
+          {t.noLog}
         </p>
       ) : (
         <>
           <TotalStats totals={{ ...totals, logStart }} />
-          <h3 className="mt-10 mb-2 text-sm font-medium">Từ mới và lượt ôn theo tuần</h3>
+          <h3 className="mt-10 mb-2 text-sm font-medium">{t.weekly}</h3>
           <WeeklyChart weeks={weeks} />
         </>
       )}
 
-      <h3 className="mt-10 mb-0 text-sm font-medium">Deck đang học</h3>
+      <h3 className="mt-10 mb-0 text-sm font-medium">{t.decks}</h3>
       <WordLevelsHelp />
       {decks.length === 0 ? (
-        <p className={`mt-2 text-sm ${muted}`}>Chưa bắt đầu deck nào.</p>
+        <p className={`mt-2 text-sm ${muted}`}>{t.noDecks}</p>
       ) : (
         <ul className="mt-1 list-none p-0">
           {decks.map((deck) => (
@@ -186,17 +186,12 @@ export function LearningProgressView({ progress }: { progress: LearningProgress 
       )}
 
       <details className="mt-4">
-        <summary className={`cursor-pointer text-sm ${muted}`}>Cách tính các con số</summary>
+        <summary className={`cursor-pointer text-sm ${muted}`}>{t.howTitle}</summary>
         <p className={`mt-2 text-xs ${muted}`}>
-          Ngày dự kiến tính từ số ngày học deck trong {FORECAST_WINDOW_DAYS} ngày gần nhất và luật
-          thêm từ mới, với số từ mới mỗi ngày áp dụng từ ngày mai. Giả định mỗi ngày học bạn làm trọn phiên ôn (tối đa {DECK_SESSION_LIMIT} từ một
-          phiên) và nhớ đúng ngay khoảng {FORECAST_RECALL_PERCENT}% số lần ôn; ôn ít hơn thì sẽ lâu
-          hơn. “Nhớ hết” và “thuộc hết” là ngày mà từ nào cũng đã từng đạt mức đó; vài từ vẫn có thể
-          quên và cần ôn lại.
+          {t.howForecast(FORECAST_WINDOW_DAYS, DECK_SESSION_LIMIT, FORECAST_RECALL_PERCENT)}
         </p>
         <p className={`mt-2 text-xs ${muted}`}>
-          Số theo ngày lấy từ nhật ký học (giờ Helsinki), chỉ gồm ôn theo lịch. Mỗi từ tính tối đa một
-          lượt mỗi ngày.
+          {t.howLog}
         </p>
       </details>
     </>

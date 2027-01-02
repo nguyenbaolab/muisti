@@ -4,6 +4,7 @@ import { Input } from '../components/Input'
 import { ErrorState, LoadingState } from '../components/PageState'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../types/database'
+import { m, useMessage } from '../i18n'
 
 type AdminProfileRow = Pick<Profile, 'id' | 'email' | 'is_admin' | 'daily_exercise_quota'>
 
@@ -11,8 +12,8 @@ export function AdminPage() {
   const [rows, setRows] = useState<AdminProfileRow[]>([])
   const [quotaDrafts, setQuotaDrafts] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useMessage()
+  const [rowErrors, setRowErrors] = useState<Record<string, () => string>>({})
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
@@ -31,7 +32,7 @@ export function AdminPage() {
       } = await supabase.auth.getUser()
       if (!user) {
         if (!cancelled) {
-          setError('Không có phiên đăng nhập.')
+          setError(() => m().common.noSession)
           setRows([])
           setQuotaDrafts({})
           setCurrentUserId(null)
@@ -64,7 +65,7 @@ export function AdminPage() {
       if (cancelled) return
 
       if (fetchError) {
-        setError(fetchError.message)
+        setError(() => fetchError.message)
         setRows([])
         setQuotaDrafts({})
         setLoading(false)
@@ -86,7 +87,7 @@ export function AdminPage() {
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [reloadKey, setError])
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -103,7 +104,7 @@ export function AdminPage() {
     })
   }
 
-  function setRowError(id: string, message: string | null) {
+  function setRowError(id: string, message: (() => string) | null) {
     setRowErrors((prev) => {
       if (message === null) {
         if (!(id in prev)) return prev
@@ -123,7 +124,7 @@ export function AdminPage() {
     const parsed = Number(trimmed)
 
     if (trimmed === '' || !Number.isInteger(parsed) || parsed < 0) {
-      setRowError(row.id, 'Quota phải là số nguyên ≥ 0.')
+      setRowError(row.id, () => m().admin.quotaInvalid)
       return
     }
 
@@ -144,7 +145,7 @@ export function AdminPage() {
     markSaving(row.id, false)
 
     if (updateError) {
-      setRowError(row.id, updateError.message)
+      setRowError(row.id, () => updateError.message)
       return
     }
 
@@ -172,25 +173,27 @@ export function AdminPage() {
 
     if (updateError) {
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, is_admin: previous } : r)))
-      setRowError(row.id, updateError.message)
+      setRowError(row.id, () => updateError.message)
     }
   }
 
+  const t = m().admin
+
   return (
     <div>
-      <h1 className="mb-0">Admin</h1>
+      <h1 className="mb-0">{t.admin}</h1>
       <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-        Chỉnh hạn mức sinh bài mỗi ngày và quyền admin cho từng tài khoản.
+        {t.intro}
       </p>
       {!loading && !isSuperAdmin && rows.length > 0 ? (
         <p className="mt-2 text-sm text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          Chế độ chỉ xem — chỉ super admin mới chỉnh được quyền và quota.
+          {t.readOnly}
         </p>
       ) : null}
 
       <div className="mt-6 max-w-sm">
         <Input
-          label="Tìm theo email"
+          label={t.search}
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -203,7 +206,7 @@ export function AdminPage() {
         <div className="mt-4">
           <ErrorState message={error}>
             <Button type="button" variant="secondary" onClick={() => setReloadKey((key) => key + 1)}>
-              Thử lại
+              {m().common.retry}
             </Button>
           </ErrorState>
         </div>
@@ -215,31 +218,31 @@ export function AdminPage() {
         </div>
       ) : error && rows.length === 0 ? null : filteredRows.length === 0 ? (
         <p className="mt-6 text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-          {rows.length === 0 ? 'Chưa có user nào.' : 'Không có email khớp tìm kiếm.'}
+          {rows.length === 0 ? t.noUsers : t.noMatch}
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto">
           <table className="w-full table-fixed border-collapse text-left">
-            <caption className="sr-only">Danh sách user và quota sinh bài</caption>
+            <caption className="sr-only">{t.caption}</caption>
             <thead>
               <tr className="border-b border-[var(--color-border)] dark:border-[var(--color-border-dark)]">
                 <th
                   scope="col"
                   className="py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]"
                 >
-                  Email
+                  {t.email}
                 </th>
                 <th
                   scope="col"
                   className="w-[5.5rem] py-2 pr-3 text-xs font-normal text-[var(--color-text-muted)] sm:w-32 dark:text-[var(--color-text-muted-dark)]"
                 >
-                  Quota / ngày
+                  {t.quotaPerDay}
                 </th>
                 <th
                   scope="col"
                   className="w-12 py-2 text-xs font-normal text-[var(--color-text-muted)] sm:w-24 dark:text-[var(--color-text-muted-dark)]"
                 >
-                  Admin
+                  {t.admin}
                 </th>
               </tr>
             </thead>
@@ -247,7 +250,7 @@ export function AdminPage() {
               {filteredRows.map((row) => {
                 const saving = savingIds.has(row.id)
                 const isOwnRow = row.id === currentUserId
-                const rowError = rowErrors[row.id]
+                const rowError = rowErrors[row.id]?.()
                 return (
                   <tr
                     key={row.id}
@@ -257,7 +260,7 @@ export function AdminPage() {
                       {row.email}
                       {saving ? (
                         <p role="status" className="mt-1 text-xs text-[var(--color-text-muted)] dark:text-[var(--color-text-muted-dark)]">
-                          Đang lưu…
+                          {m().common.saving}
                         </p>
                       ) : null}
                       {rowError ? (
@@ -285,7 +288,7 @@ export function AdminPage() {
                         onBlur={() => {
                           void saveQuota(row)
                         }}
-                        aria-label={`Quota hàng ngày cho ${row.email}`}
+                        aria-label={t.quotaFor(row.email)}
                         className="w-full max-w-24 rounded-base border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1.5 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] disabled:opacity-50 dark:border-[var(--color-border-dark)] dark:bg-[var(--color-surface-dark)] dark:text-[var(--color-text-dark)]"
                       />
                     </td>
@@ -298,11 +301,11 @@ export function AdminPage() {
                           onChange={(e) => {
                             void saveIsAdmin(row, e.target.checked)
                           }}
-                          aria-label={`Admin cho ${row.email}`}
+                          aria-label={t.adminFor(row.email)}
                           className="size-4 accent-[var(--color-accent)]"
                         />
                         <span className="sr-only sm:not-sr-only sm:text-xs sm:text-[var(--color-text-muted)] dark:sm:text-[var(--color-text-muted-dark)]">
-                          {row.is_admin ? 'Có' : 'Không'}
+                          {row.is_admin ? t.yes : t.no}
                         </span>
                       </label>
                     </td>

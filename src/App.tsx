@@ -17,10 +17,13 @@ import { ReviewPage } from './pages/ReviewPage'
 import { PracticePage } from './pages/PracticePage'
 import { FilePracticePage } from './pages/FilePracticePage'
 import { StudyLogPage } from './pages/StudyLogPage'
+import { useLang } from './i18n'
 
 function AuthRoutes() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  // Re-renders every route when the language changes.
+  useLang()
 
   useEffect(() => {
     let cancelled = false
